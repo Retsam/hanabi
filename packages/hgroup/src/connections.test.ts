@@ -194,6 +194,30 @@ describe("finesses", () => {
     expect(finessed!.ruledOutOn).toBe(1);
   });
 
+  it("rule out the clue's other readings when the finessed card blind-plays", () => {
+    // Alice's 4 on Donald's chop is a y4 save (the other y4 is gone) or a g4 finesse on Bob's g3.
+    const game = deal({
+      hands: [
+        ["b2", "b3", "p3", "r3"],
+        ["g3", "r4", "b4", "p2"],
+        ["r2", "y2", "p4", "b5"],
+        ["r5", "p5", "b1", "g4"],
+      ],
+      stacks: { red: 1, yellow: 1, green: 2, blue: 1, purple: 1 },
+      discardPile: ["y4"],
+    }).clue(DONALD, 4);
+    const donaldsFour = game.cardAt(3, DONALD);
+    expect(common(game, ALICE, donaldsFour)).toEqual(["y4", "g4"]);
+    expect(own(game, DONALD, donaldsFour)).toEqual(["y4", "g4"]);
+
+    // Bob's blind play is only called for by the finesse, so the save reading is ruled out.
+    const played = game.play(0);
+    expect(common(played, ALICE, donaldsFour)).toEqual(["g4"]);
+    expect(own(played, DONALD, donaldsFour)).toEqual(["g4"]);
+    const [save] = read(played, ALICE).readings[0]!.interpretations;
+    expect(save!.ruledOutOn).toBe(1);
+  });
+
   // beginner/finesse, second example: Cathy's finesse position moves past her clued cards.
   it("are on the leftmost unclued card", () => {
     const game = deal({

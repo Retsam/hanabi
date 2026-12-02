@@ -880,17 +880,21 @@ function resolve(
 /**
  * Marks the interpretations `last` (the latest event) leaves impossible: the focus can no longer be
  * the card the interpretation says, a connecting card can no longer be anywhere it was promised or
- * was played from somewhere else, or a finessed player took their turn without blind-playing the
- * card while it was playable (finesses are urgent). Returns `readings` itself if nothing changed.
+ * was played from somewhere else, a finessed player took their turn without blind-playing the
+ * card while it was playable (finesses are urgent), or a player blind-played a card that only some
+ * of one clue's interpretations call for (the others gave them no reason to). Returns `readings`
+ * itself if nothing changed.
  */
 function ruleOut(
   table: Table,
   readings: readonly PastReading[],
   last: LastEvent,
 ): readonly PastReading[] {
+  const explaining = blindPlayReading(readings, last);
   const possible = (reading: PastReading, interpretation: Interpretation) =>
     interpretation.ruledOutOn !== null ||
-    (couldBe(table.common[reading.focus]!, interpretation.focusIdentity) &&
+    (!(reading === explaining && !callsFor(interpretation, last.event)) &&
+      couldBe(table.common[reading.focus]!, interpretation.focusIdentity) &&
       interpretation.connections.every((connection) => {
         // The card played from somewhere it wasn't promised: someone else held it.
         if (playedElsewhere(last.event, connection)) return false;
@@ -921,6 +925,29 @@ function ruleOut(
     return { ...reading, interpretations };
   });
   return result.every((reading, i) => reading === readings[i]) ? readings : result;
+}
+
+/** Whether `interpretation` has a connection on the card `event` played. */
+const callsFor = (interpretation: Interpretation, event: GameEvent) =>
+  event.type === "play" &&
+  interpretation.connections.some(({ candidateIds }) => candidateIds.includes(event.cardId));
+
+/**
+ * If `last` blind-played an unclued card that the pending interpretations of exactly one clue call
+ * for, that clue's reading: the blind play tells the table that one of those interpretations is the
+ * one meant. When several clues could explain the play, it settles none of them.
+ */
+function blindPlayReading(
+  readings: readonly PastReading[],
+  { event, before }: LastEvent,
+): PastReading | undefined {
+  if (event.type !== "play" || !event.success || isClued(before, event.cardId)) return undefined;
+  const explaining = readings.filter((reading) =>
+    reading.interpretations.some(
+      (interpretation) => interpretation.ruledOutOn === null && callsFor(interpretation, event),
+    ),
+  );
+  return explaining.length === 1 ? explaining[0] : undefined;
 }
 
 /** Whether `event` played `connection`'s card from a card the connection didn't promise it on. */

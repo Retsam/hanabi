@@ -218,6 +218,35 @@ describe("finesses", () => {
     expect(save!.ruledOutOn).toBe(1);
   });
 
+  it("keep the clue's other readings when a finesse position blind-plays some other card", () => {
+    // Bob's blue on Alice's 4 is b4 direct, or b5 via a b4 finesse on Cathy or on Donald.
+    const start = deal({
+      hands: [
+        ["b4", "g3", "p3", "r3"],
+        ["g4", "r4", "y4", "p2"],
+        ["g2", "y2", "b5", "p4"],
+        ["r1", "p5", "y3", "g4"],
+      ],
+      stacks: { red: 0, yellow: 1, green: 1, blue: 3, purple: 1 },
+      clueTokens: 6,
+      drawPile: ["y5", "g5", "r5"],
+    });
+    const alicesBlue = start.cardAt(0, ALICE);
+    const donaldsFinesse = start.cardAt(0, DONALD);
+    const game = start.discard(3).clue(ALICE, "blue");
+    const interpretations = read(game, ALICE).readings[0]!.interpretations;
+    expect(names(interpretations.map((i) => i.focusIdentity))).toEqual(["b4", "b5", "b5"]);
+
+    // Donald's r1 isn't the b4 his finesse reading promised: only that reading goes.
+    const played = game.discard(3).play(0);
+    expect(played.state.cards[donaldsFinesse]!.card).toEqual({ suit: "red", rank: 1 });
+    expect(common(played, ALICE, alicesBlue)).toEqual(["b4"]);
+    const after = read(played, ALICE).readings[0]!.interpretations;
+    const viaDonald = after.find((i) => i.connections.some((c) => c.seat === DONALD))!;
+    expect(viaDonald.ruledOutOn).toBe(3);
+    expect(after[0]!.ruledOutOn).toBeNull();
+  });
+
   // beginner/finesse, second example: Cathy's finesse position moves past her clued cards.
   it("are on the leftmost unclued card", () => {
     const game = deal({

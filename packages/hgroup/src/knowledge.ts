@@ -927,10 +927,16 @@ function ruleOut(
   return result.every((reading, i) => reading === readings[i]) ? readings : result;
 }
 
-/** Whether `interpretation` has a connection on the card `event` played. */
+/**
+ * Whether `interpretation` has a connection on the card `event` played, promising the card that
+ * turned up. A blind play of some other card doesn't confirm that connection, it breaks it.
+ */
 const callsFor = (interpretation: Interpretation, event: GameEvent) =>
   event.type === "play" &&
-  interpretation.connections.some(({ candidateIds }) => candidateIds.includes(event.cardId));
+  interpretation.connections.some(
+    (connection) =>
+      connection.candidateIds.includes(event.cardId) && sameCard(event.card, connection.card),
+  );
 
 /**
  * If `last` blind-played an unclued card that the pending interpretations of exactly one clue call

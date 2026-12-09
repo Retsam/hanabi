@@ -482,14 +482,16 @@ function describeClue(
           badTouched: [...knowledge.badTouched, ...trashed],
         });
   const primary = real.find(isSave) ?? real[0]!;
+  // Cards that play before a touched copy could: the clue's own connections, and the ones earlier
+  // clues are still waiting on. The touched copy is trash by then.
+  const comingPlays = [...primary.connections.map(({ card }) => card), ...pendingPlays(judge)];
   const newlyTouched = given.touched.filter((id) => !countsAsClued(knowledge, id));
   const bad = newlyTouched.filter((id, i) => {
     const card = seen(id)!;
     return (
       isTrash(card, id) ||
       newlyTouched.slice(0, i).some((other) => sameCard(seen(other)!, card)) ||
-      // The clue's own connections play this identity first, so the touched copy is trash by then.
-      primary.connections.some((connection) => sameCard(connection.card, card))
+      comingPlays.some((coming) => sameCard(coming, card))
     );
   });
   return {
@@ -504,6 +506,30 @@ function describeClue(
     gotten: newlyTouched.filter((id) => !bad.includes(id)),
     after,
   };
+}
+
+/**
+ * The cards earlier clues are still waiting on to play, as the viewer sees them: a card every
+ * pending interpretation of a clue plays, among those whose focus is the card the viewer sees there
+ * (all of them if the viewer can't see it), and that hasn't played yet.
+ */
+function pendingPlays(judge: Judge): Card[] {
+  const { knowledge, seen } = judge;
+  return knowledge.readings.flatMap((reading) => {
+    const focusCard = seen(reading.focus);
+    const fits = pending(reading).filter(
+      (interpretation) => focusCard === null || sameCard(interpretation.focusIdentity, focusCard),
+    );
+    const plays = (interpretation: Interpretation) =>
+      interpretation.connections
+        .map(({ card }) => card)
+        .filter((card) => !hasPlayed(knowledge.moment, card));
+    const [first, ...rest] = fits;
+    if (first === undefined) return [];
+    return plays(first).filter((card) =>
+      rest.every((other) => plays(other).some((each) => sameCard(each, card))),
+    );
+  });
 }
 
 /**

@@ -486,6 +486,29 @@ describe("clues", () => {
     expect(conventions(red)).toEqual(["finesse", "good-touch"]);
   });
 
+  it("violate Good Touch when they touch a copy of a card an earlier finesse plays", () => {
+    // Level 2: Alice's 2 to Cathy reverse-finesses Donald's r1 for her r2. Bob's 1 then touches
+    // Cathy's r1, which is trash once Donald plays his; blue gets her b1 alone.
+    // (reviews/game-4p-turn2-r1.json, action 1)
+    const game = deal({
+      hands: [
+        ["g1", "p5", "b2", "y4"],
+        ["g2", "y2", "y4", "p2"],
+        ["g3", "b1", "r2", "r1"],
+        ["r1", "b1", "g4", "y5"],
+      ],
+    }).clue(CATHY, 2);
+    const moves = rankMoves(playerView(game.state, BOB), 2);
+    const clue = (value: Clue["value"]) =>
+      moves.find(
+        ({ action }) =>
+          action.type === "clue" && action.target === CATHY && action.clue.value === value,
+      )!;
+    expect(clue(1).category).toBe("violates");
+    expect(conventions(clue(1))).toContain("good-touch");
+    expect(clue("blue").category).toBe("permitted");
+  });
+
   // level-3#the-sarcastic-discard calls such a clue a mistake: it might break Good Touch.
   it("are a last resort when the card they get may be a copy of the cluer's own clued card", () => {
     // Alice's clued 1 could be the y1 she would clue in Bob's hand.

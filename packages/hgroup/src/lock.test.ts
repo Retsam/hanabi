@@ -80,7 +80,8 @@ describe("Information Lock", () => {
   });
 
   // level-3#breaking-information-lock: as above, but Bob's 2 is really the b2 (Alice's clue was a
-  // mistake). Bob locks it in as the r2 until a blue clue shows it's the b2, and the note follows.
+  // mistake). Bob locks it in as the r2 until Cathy's blue clue shows it's the b2 (on the site Alice
+  // gives it), and the note follows.
   it("is broken only by a direct conflict", () => {
     const wrong = deal({
       hands: [
@@ -120,6 +121,25 @@ describe("Efficiency", () => {
       type: "clue",
       target: BOB,
       clue: { kind: "rank", value: 1 },
+    });
+  });
+
+  it("counts a touched card that only plays later", () => {
+    // Bob's red card on slot 2 is the r5: red gets the r1 now and the r5 later, a 2-for-1.
+    const later = deal({
+      hands: [
+        ["g4", "y4", "b4", "r4", "p4"],
+        ["r1", "r5", "g3", "b3", "p3"],
+        ["g2", "y2", "b2", "r3", "y5"],
+      ],
+    });
+    const clues = rankMoves(playerView(later.state, ALICE), 3).filter(
+      ({ action }) => action.type === "clue" && action.target === BOB,
+    );
+    expect(clues[0]!.action).toEqual({
+      type: "clue",
+      target: BOB,
+      clue: { kind: "color", value: "red" },
     });
   });
 });

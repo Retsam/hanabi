@@ -132,23 +132,28 @@ content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`p
 - **Rule:** once a clue gives a card an identity, or a set of identities (a superposition), later clues
   and actions can narrow it but never add to it. When a play clue isn't immediately playable, the cards
   in between are locked in too. Only a direct conflict breaks the lock.
-- **How the engine has it:** no new code. Notes only ever narrow: common knowledge narrows as each event
-  is read, and private knowledge narrows that with what the viewer sees, so nothing adds an identity
-  back. In-between cards are locked by the clue's connections (prompts and finesses pin the cards they
-  need). A direct conflict, where what a note says contradicts a clue's touch, falls back to what the
-  clues allow (`applyReading`), and a strike resets the cards it concerns (`after-a-strike`).
-- **Tests:** the site's four examples (full identity, superposition, in-between cards, breaking the lock).
-- **Judgment call:** a wrong reading that a later event rules out is not a direct conflict, but it still
-  stops narrowing the card. Common knowledge is rebuilt from what the clues alone say (`Knowledge.clued`),
-  as level 2 already does, so a finesse that never came doesn't leave a locked note behind.
+- **How the engine has it:** no new code. As each event is read, common knowledge narrows, and
+  private knowledge narrows that with what the viewer sees. In-between cards are locked by the clue's
+  connections (prompts and finesses pin the cards they need). A direct conflict, where a note
+  contradicts a clue's touch, falls back to what the clues allow (`applyReading`), and a strike resets
+  the cards it concerns (`after-a-strike`).
+- **Tests:** the site's four examples (full identity, superposition, in-between cards, breaking the
+  lock).
+- **Judgment call (known gap):** when any reading is ruled out, common knowledge is rebuilt from what
+  the clues alone say (`Knowledge.clued`), as level 2 already does, so a finesse that never came
+  leaves no note behind. The rebuild covers every card, not only the ones the ruled-out reading
+  concerned. A Good Touch elimination that no longer holds can then come back on an unrelated card
+  (an identity whose other copy was discarded meanwhile, say), which strictly breaks Information Lock.
+  Rebuilding only the cards a ruled-out reading touched is a possible follow-up.
 
 ## `efficiency`
 
 - **Source:** [level 3](https://hanabi.github.io/level-3#efficiency).
 - **Rule:** prefer clues that get more cards: a 2-for-1 beats a 1-for-1. Every touched card that will play
   one day counts, even if it isn't playable yet.
-- **How the engine has it:** clue value already adds up every card a clue gets (see
-  [How moves are ranked](./level-1.md#how-moves-are-ranked) and `clueValue`), so a clue that gets more cards scores higher. Future
+- **How the engine has it:** clue value already adds up every card a clue gets (see `clueValue` and
+  [How moves are ranked](./level-1.md#how-moves-are-ranked)), so a clue that gets more cards scores
+  higher, including a touched card that only plays later. Future
   required efficiency (cards left to clue over clues left) isn't computed, so the AI doesn't yet switch
   from 1-for-1 clues to discarding when efficiency gets tight.
 

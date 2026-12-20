@@ -44,7 +44,8 @@ export const CONVENTION_LEVELS = {
   "fix-clue-no-info": 3,
   "misplay-cost": 3,
   "sarcastic-discard": 3,
-  // Principles the engine follows without code of their own. See docs/conventions/level-3.md.
+  // Principles the engine follows at every level without code of their own: nothing calls
+  // `applies` for them. Listed so the level 3 docs and reviews can name them.
   "information-lock": 3,
   efficiency: 3,
 } as const satisfies Record<string, Level>;

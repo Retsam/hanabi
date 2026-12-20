@@ -43,15 +43,20 @@ content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`p
   discards it as known trash.
 - **Rules out:** every play and save reading of the clue. A clue can't be a Play Clue and a Fix Clue at
   once.
-- **Ranking:** a fix of a card its holder thinks is playable is mandated (see `misplay-cost`), scoring 40.
+- **Ranking:** a fix of a card its holder thinks is playable is mandated (see `misplay-cost`), scoring 40,
+  unless a save is urgent: then it is only permitted, so the save comes first (Save Principle).
   A fix of a card they would only play later is permitted, scoring 20. Each other card it newly
   touches adds 10, or takes away 10 if it is trash, and spending the last clue token costs 5 as for
   any clue. A fix the holder already knows about (they know the card is trash) violates
-  `minimum-clue-value`. A fix the holder couldn't recognize violates `fix-clue`.
+  `minimum-clue-value`. A fix the holder couldn't recognize, or of a card the viewer sees isn't trash
+  (after a misread, the table can be wrong), violates `fix-clue`.
 - **Judgment calls:**
   - If a clue fixes several cards, the leftmost one is the focus. The others are still filled in by the
     clue's touch.
-  - Urgent saves are mandated with higher scores, so a save still comes before a fix (Save Principle).
+  - "The table thought it could play" means some identity it could be can still be played. Two clued
+    cards noted as the same card (two 1's both noted g1) would each make the other look like trash, so
+    a duplicate doesn't count against it. The holder "already knows" a card is trash only if it can
+    never play or another hand holds it clued.
   - "As soon as possible" is read as "permitted as soon as the viewer sees it", and mandated only
     when the misplay is about to happen.
 

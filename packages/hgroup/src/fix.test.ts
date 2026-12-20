@@ -118,3 +118,67 @@ describe("the Fix Clue that touches other cards", () => {
     expect(lastReading(fixed, CATHY).focus).toBe(bobsOne);
   });
 });
+
+describe("when to fix", () => {
+  it("saves first when the next player's chop needs it", () => {
+    // Cathy would play her purple card as the p5, but Bob has nothing to do and his chop is the
+    // only y2 Alice can see.
+    const game = deal({
+      hands: [
+        ["g4", "y4", "b4", "r4", "g3"],
+        ["r4", "g4", "r3", "b4", "y2"],
+        ["r3", "y3", "p*3", "g2", "p4"],
+      ],
+      stacks: { purple: 4 },
+    });
+    expect(top(game).action).toEqual(clueTo(BOB, 2));
+    const fix = judged(game, clueTo(CATHY, 3));
+    expect(fix.category).toBe("permitted");
+    expect(fix.reasons[0]!.convention).toBe("fix-clue");
+  });
+
+  it("permits a fix of a card that would only misplay later", () => {
+    // Purple is up to 3, so Bob's purple card is the p4 or p5 by Good Touch. It's the p3.
+    const game = deal({
+      hands: [
+        ["g4", "y4", "b4", "r4", "g3"],
+        ["r4", "y2", "p*3", "g2", "b4"],
+        ["r3", "y3", "b3", "g4", "p4"],
+      ],
+      stacks: { purple: 3 },
+    });
+    const fix = judged(game, clueTo(BOB, 3));
+    expect(fix.category).toBe("permitted");
+    expect(fix.reasons.map((reason) => reason.convention)).toEqual(["fix-clue"]);
+  });
+
+  it("is not a fix when the card the clue fills in can still play", () => {
+    // Bob's 3 is any 3 to him. Red is up to 2, and a red clue shows it's the r3: a play clue.
+    const game = deal({
+      hands: [
+        ["g4", "y4", "b4", "r4", "g3"],
+        ["r4", "y2", "r3*", "g2", "b4"],
+        ["r3", "y3", "b3", "g4", "p4"],
+      ],
+      stacks: { red: 2 },
+    }).clue(BOB, "red");
+    expect(lastReading(game, BOB).conventions).not.toContain("fix-clue");
+  });
+
+  it("fixes two cards the table noted as the same card", () => {
+    // Every suit but green is up to 1, so Bob's two 1's are both the g1 by Good Touch.
+    const game = deal({
+      hands: [
+        ["g4", "y4", "b4", "r4", "g3"],
+        ["r4", "b1*", "y2", "b1*", "b4"],
+        ["r3", "y3", "b3", "g4", "p4"],
+      ],
+      stacks: { red: 1, yellow: 1, blue: 1, purple: 1 },
+    });
+    expect(judged(game, clueTo(BOB, "blue")).category).toBe("mandated");
+    const fixed = game.clue(BOB, "blue");
+    expect(lastReading(fixed, BOB).conventions).toContain("fix-clue");
+    expect(knows(fixed, BOB, fixed.cardAt(1, BOB))).toEqual(["b1"]);
+    expect(knows(fixed, BOB, fixed.cardAt(3, BOB))).toEqual(["b1"]);
+  });
+});

@@ -114,6 +114,8 @@ export interface ClueReading extends GivenClue {
   readonly giverSawOffChop: readonly CardId[];
   /** The card the clue is about. See `clue-focus`. */
   readonly focus: CardId;
+  /** Whether the focus is the chop the clue newly touched: Chop Focus. */
+  readonly onChop: boolean;
   /**
    * Every way the table could read the clue when it was given. Later moves rule some out (see
    * `readGame`); the rest stay pending.
@@ -422,11 +424,13 @@ export function readClue(
       ? []
       : hand.filter((id) => id !== chop(table, seat)),
   );
+  const onChop = focus === chop(table, given.target);
   const offConvention = {
     ...given,
     giverClued,
     giverSawOffChop,
     focus,
+    onChop,
     interpretations: [],
     conventions: [],
   };
@@ -441,7 +445,6 @@ export function readClue(
     candidates: table.common[focus]!.filter((card) => clueMatches(card, given.clue)),
     uses,
   };
-  const onChop = focus === chop(table, given.target);
   const ordinary = interpretationsOf(read, onChop);
   const stalled = isStallingClue(view, table, turn);
   const interpretations = [...ordinary, ...badTouchReadings(read, onChop, ordinary)].filter(
@@ -455,7 +458,7 @@ export function readClue(
   ]);
   const othersTouched = given.touched.some((id) => id !== focus && !countsAsClued(table, id));
   if (othersTouched && uses("good-touch")) conventions.push("good-touch");
-  return { ...given, giverClued, giverSawOffChop, focus, interpretations, conventions };
+  return { ...given, giverClued, giverSawOffChop, focus, onChop, interpretations, conventions };
 }
 
 /**
@@ -555,11 +558,11 @@ function clueFocus(view: PlayerView, table: Table, { target, touched, clue }: Gi
   const newlyTouched = touched.filter((id) => !countsAsClued(table, id));
   const chopId = chop(table, target);
   if (chopId !== null && newlyTouched.includes(chopId)) return chopId;
-  const ordered =
+  const order = (ids: readonly CardId[]) =>
     isOneClue(clue) && applies("play-order-1s", table.level)
-      ? freshFirst(view.opening, target, newlyTouched)
-      : newlyTouched;
-  return ordered[0] ?? touched[0]!;
+      ? freshFirst(view.opening, target, ids)
+      : ids;
+  return order(newlyTouched)[0] ?? order(touched)[0]!;
 }
 
 /** The save a rank clue on chop always is: a 5 Save or a 2 Save. */

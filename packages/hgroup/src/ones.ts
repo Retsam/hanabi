@@ -1,7 +1,6 @@
 // Playing multiple 1's (`play-order-1s`, level 3): the order a player's clued 1's play in, and so
 // which one a 1 clue is about.
 import type { CardId, Clue, Moment, Seat } from "@hanabi/engine";
-import type { PastReading } from "./knowledge.ts";
 import { uniqBy } from "./util.ts";
 
 /** Whether a clue is a number 1 clue. */
@@ -25,21 +24,23 @@ export function freshFirst(opening: Moment, seat: Seat, ids: readonly CardId[]):
 }
 
 /**
- * `ids` (clued 1's in `seat`'s hand, leftmost first) in the order they play: the focus of a 1 clue
- * first (newest clue first), since a 1 clue is about the 1 that plays first and Chop Focus beats the
- * Fresh 1's Rule; then the rest by `freshFirst`.
+ * `ids` (clued 1's in `seat`'s hand, leftmost first) in the order they play: a 1 clue's Chop Focus
+ * first (newest clue first), since Chop Focus beats the Fresh 1's Rule, then the rest by
+ * `freshFirst`. `chopFoci` are the foci of the 1 clues that newly touched a chop.
  */
 export function onesOrder(
   opening: Moment,
-  readings: readonly PastReading[],
+  chopFoci: readonly CardId[],
   seat: Seat,
   ids: readonly CardId[],
 ): CardId[] {
-  const foci = readings
-    .filter((reading) => reading.target === seat && isOneClue(reading.clue))
-    .map((reading) => reading.focus)
-    .toReversed()
-    .filter((id) => ids.includes(id));
-  const rest = ids.filter((id) => !foci.includes(id));
-  return uniqBy([...foci, ...freshFirst(opening, seat, rest)]);
+  const first = chopFoci.toReversed().filter((id) => ids.includes(id));
+  return uniqBy([
+    ...first,
+    ...freshFirst(
+      opening,
+      seat,
+      ids.filter((id) => !first.includes(id)),
+    ),
+  ]);
 }

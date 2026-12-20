@@ -4,7 +4,8 @@ Specs for the level 3 conventions `@hanabi/hgroup` implements so far, by their i
 [H-GROUP-LEVELS.md](../H-GROUP-LEVELS.md), in the same shape as [level-1.md](./level-1.md). The site's
 content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`play-order-1s`) and
 `packages/hgroup/src/fix.test.ts` (`fix-clue`, `fix-clue-multiple`, `misplay-cost`) and
-`packages/hgroup/src/stop.test.ts` (`fix-clue-no-info`).
+`packages/hgroup/src/stop.test.ts` (`fix-clue-no-info`) and `packages/hgroup/src/sarcastic.test.ts`
+(`sarcastic-discard`).
 
 ## `play-order-1s`
 
@@ -99,3 +100,25 @@ content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`p
     good card. If every Fix Clue reading is later ruled out, it stays out of Good Touch.
   - Tempo Clues (level 6) aren't read, so at level 3 a clue that re-touches a card about to play is
     always a Stop Clue, as the site says for level 3 players.
+
+## `sarcastic-discard`
+
+- **Source:** [level 3](https://hanabi.github.io/level-3#the-sarcastic-discard-sd).
+- **Preconditions (giving one):** the viewer knows exactly what one of their clued cards is, if they set
+  aside Good Touch about the clued cards they see. It can still play, and they see a clued copy of it in
+  another hand. This is the site's "fully realizes": Bob knows the only playable 3 is the r3, and he
+  sees Alice's clued r3.
+- **Ranking:** discarding that card is mandated (score 30), ahead of playing it, so the other holder
+  learns what theirs is. Urgent saves score higher.
+- **Reading:** when a player discards a clued card that the table didn't know was trash and that can
+  still play, another player holds a clued copy. If exactly one clued card in another hand could be it,
+  the table pins that card to it.
+- **Rules out:** for that card, every other identity.
+- **Judgment calls:**
+  - If several clued cards could be it, the site only promises that one of them is, without saying
+    which. Notes can't hold "one of these two", so nothing is pinned. The discarded copy still counts as
+    discarded, so the card becomes critical.
+  - Any discard of such a clued card at level 3 is read this way, mistakes included.
+  - The discarder's private knowledge is checked without Good Touch against the clued cards they see
+    (`privateKnowledge` with `goodTouchSeen` false). Otherwise that Good Touch would hide the duplicate
+    from them.

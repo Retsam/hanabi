@@ -43,6 +43,7 @@ export const CONVENTION_LEVELS = {
   "fix-clue-multiple": 3,
   "fix-clue-no-info": 3,
   "misplay-cost": 3,
+  "sarcastic-discard": 3,
 } as const satisfies Record<string, Level>;
 
 export type ConventionId = keyof typeof CONVENTION_LEVELS;

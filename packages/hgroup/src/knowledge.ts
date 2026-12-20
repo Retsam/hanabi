@@ -323,6 +323,11 @@ export function advance(view: PlayerView, knowledge: Knowledge, event: GameEvent
   } else {
     common = table.common.with(event.cardId, [event.card]);
     clued = knowledge.clued.with(event.cardId, [event.card]);
+    const other = event.type === "discard" ? sarcasticTarget(view, table, event) : undefined;
+    if (other !== undefined) {
+      common[other] = [event.card];
+      clued[other] = [event.card];
+    }
   }
   if (event.type === "play" && !event.success) {
     let reset: CardId[];
@@ -343,6 +348,31 @@ export function advance(view: PlayerView, knowledge: Knowledge, event: GameEvent
   };
   const next = resolve(view, after, readings, clued, { turn, event, before: moment });
   return { ...next.table, readings: next.readings, turn: turn + 1, clued };
+}
+
+/**
+ * The card a Sarcastic Discard passes back (`sarcastic-discard`): a player discarded a clued card the
+ * table didn't know was trash, and it is still needed, so another player holds a clued copy. If one
+ * clued card in another hand could be it, that card is it. If several could, the site only promises
+ * one of them is, so nothing is pinned.
+ */
+function sarcasticTarget(
+  view: PlayerView,
+  table: Table,
+  event: Extract<GameEvent, { readonly type: "discard" }>,
+): CardId | undefined {
+  const { moment, common, level, badTouched } = table;
+  const { cardId, card, seat } = event;
+  if (!applies("sarcastic-discard", level) || !isClued(moment, cardId)) return undefined;
+  const facts = tableFacts(view, table);
+  if (facts.isTrash(card, cardId) || common[cardId]!.every((each) => facts.isTrash(each, cardId))) {
+    return undefined;
+  }
+  const candidates = moment.hands
+    .filter((_, other) => other !== seat)
+    .flat()
+    .filter((id) => isClued(moment, id) && !badTouched.includes(id) && couldBe(common[id]!, card));
+  return candidates.length === 1 ? candidates[0] : undefined;
 }
 
 /**
@@ -1272,14 +1302,16 @@ function settle(view: PlayerView, table: Table, readings: readonly ClueReading[]
  * cards are also not any clued card they can see in another hand, unless a save may have copied it
  * (`mayCopy`). Each pending clue keeps only the
  * interpretations that fit what the viewer knows, which can pin down the focus or a connecting card:
- * a player who sees the focus of a clue knows whether they were prompted or finessed.
+ * a player who sees the focus of a clue knows whether they were prompted or finessed. With
+ * `goodTouchSeen` false, the clued cards the viewer sees rule nothing out: what the viewer would know
+ * if a clue may have copied one, used to spot a duplicate (`sarcastic-discard`).
  */
-export function privateKnowledge(view: Sight, knowledge: Knowledge): Note[] {
+export function privateKnowledge(view: Sight, knowledge: Knowledge, goodTouchSeen = true): Note[] {
   const { moment, common, level, readings, badTouched } = knowledge;
   const copy = mayCopy(readings);
   const visibleClued = moment.hands
     .flat()
-    .filter((id) => isClued(moment, id))
+    .filter((id) => goodTouchSeen && isClued(moment, id))
     .flatMap((id) => {
       const card = view.cards[id]!.card;
       return card ? [{ id, card }] : [];

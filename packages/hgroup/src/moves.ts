@@ -170,6 +170,8 @@ interface Judge {
   readonly urgent: CardId | null;
   /** What `seat` knows about each card now, as far as the viewer can tell (`seatKnows`). */
   readonly knowsNow: (seat: Seat) => readonly Note[];
+  /** The clued card in another hand that one of the viewer's clued cards copies (`copyOf`). */
+  readonly copyOf: (id: CardId) => CardId | undefined;
 }
 
 function judgeFor(view: PlayerView, knowledge: Knowledge): Judge {
@@ -184,8 +186,36 @@ function judgeFor(view: PlayerView, knowledge: Knowledge): Judge {
     if (!known.has(seat)) known.set(seat, seatKnows({ view, mine }, knowledge, seat));
     return known.get(seat)!;
   };
-  const withKnows = { ...judge, knowsNow };
+  const withKnows = { ...judge, knowsNow, copyOf: copyOf(view, knowledge, facts) };
   return { ...withKnows, urgent: urgentSave(withKnows) };
+}
+
+/**
+ * For one of the viewer's clued cards, the clued card in another hand it is a copy of, if the viewer
+ * can tell: setting aside Good Touch about the clued cards they see, they know exactly what their
+ * card is, it is still needed, and they see it clued elsewhere (`sarcastic-discard`).
+ */
+function copyOf(
+  view: PlayerView,
+  knowledge: Knowledge,
+  facts: TableFacts,
+): (id: CardId) => CardId | undefined {
+  if (!applies("sarcastic-discard", knowledge.level)) return () => undefined;
+  const { moment, badTouched } = knowledge;
+  const cluedElsewhere = moment.hands
+    .filter((_, seat) => seat !== view.seat)
+    .flat()
+    .filter((id) => isClued(moment, id) && !badTouched.includes(id));
+  let unbiased: Note[] | undefined;
+  return (id) => {
+    if (!isClued(moment, id) || badTouched.includes(id) || cluedElsewhere.length === 0) {
+      return undefined;
+    }
+    unbiased ??= privateKnowledge(view, knowledge, false);
+    const card = identity(unbiased[id]!);
+    if (card === undefined || !facts.isReachable(card)) return undefined;
+    return cluedElsewhere.find((other) => sameCard(view.cards[other]!.card!, card));
+  };
 }
 
 /** `Judge.isTrash` on `table`. Bad-touched cards are trash, so they make no other card a copy. */
@@ -351,6 +381,12 @@ function judgeDiscard(
   const note = judge.mine[id]!;
   if (note.length > 0 && note.every((card) => judge.isTrash(card, id))) {
     return move(action, "permitted", 15, [reason("trash", [id], "The card is known trash.")]);
+  }
+  const copied = judge.copyOf(id);
+  if (copied !== undefined) {
+    const holder = knowledge.moment.hands.findIndex((hand) => hand.includes(copied));
+    const text = `The card is the ${name(judge.seen(copied)!)}, which seat ${holder} has clued: discard it so they know theirs is.`;
+    return move(action, "mandated", 30, [reason("sarcastic-discard", [id, copied], text)]);
   }
   if (countsAsClued(knowledge, id)) {
     return move(action, "violates", -25, [

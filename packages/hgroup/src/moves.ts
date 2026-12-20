@@ -205,7 +205,7 @@ function copyOf(
   const cluedElsewhere = moment.hands
     .filter((_, seat) => seat !== view.seat)
     .flat()
-    .filter((id) => isClued(moment, id) && !badTouched.includes(id));
+    .filter((id) => countsAsClued(knowledge, id) && !badTouched.includes(id));
   let unbiased: Note[] | undefined;
   return (id) => {
     if (!isClued(moment, id) || badTouched.includes(id) || cluedElsewhere.length === 0) {
@@ -378,15 +378,18 @@ function judgeDiscard(
 ): RankedMove {
   const action = { type: "discard", cardId: id } as const;
   const { knowledge, view } = judge;
-  const note = judge.mine[id]!;
-  if (note.length > 0 && note.every((card) => judge.isTrash(card, id))) {
-    return move(action, "permitted", 15, [reason("trash", [id], "The card is known trash.")]);
-  }
+  // Before the trash check: a copy the viewer knows is a copy still goes back to its other holder.
   const copied = judge.copyOf(id);
   if (copied !== undefined) {
     const holder = knowledge.moment.hands.findIndex((hand) => hand.includes(copied));
-    const text = `The card is the ${name(judge.seen(copied)!)}, which seat ${holder} has clued: discard it so they know theirs is.`;
+    const text =
+      `The card is the ${name(judge.seen(copied)!)}, which seat ${holder} has clued: ` +
+      "discard it so they know theirs is.";
     return move(action, "mandated", 30, [reason("sarcastic-discard", [id, copied], text)]);
+  }
+  const note = judge.mine[id]!;
+  if (note.length > 0 && note.every((card) => judge.isTrash(card, id))) {
+    return move(action, "permitted", 15, [reason("trash", [id], "The card is known trash.")]);
   }
   if (countsAsClued(knowledge, id)) {
     return move(action, "violates", -25, [

@@ -18,4 +18,5 @@ pnpm check        # typecheck, lint, format check, tests
 pnpm test:watch
 pnpm format       # format in place
 pnpm simulate     # H-Group self-play scores (--help for options)
+pnpm playtest     # Claude reviews noisy self-play games for engine bugs (needs the claude CLI)
 ```

@@ -96,6 +96,9 @@ content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`p
 - **Ranking:** as `fix-clue`, one point lower, since a clue that fills the card in is clearer. A clue the
   viewer would give that reads as a Stop Clue on a card that isn't trash violates `fix-clue-no-info`.
 - **Judgment calls:**
+  - A Fix or Stop Clue also brings back the interpretations of other clues that the fixed card's wrong
+    note ruled out (its old identities), since that note was never true. Whatever else rules them out
+    does so again. This applies to `fix-clue` too.
   - The fixed card leaves Good Touch as soon as the clue is read, so nothing narrows it back to a
     good card. If every Fix Clue reading is later ruled out, it stays out of Good Touch.
   - Tempo Clues (level 6) aren't read, so at level 3 a clue that re-touches a card about to play is
@@ -118,6 +121,7 @@ content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`p
   - If several clued cards could be it, the site only promises that one of them is, without saying
     which. Notes can't hold "one of these two", so nothing is pinned. The discarded copy still counts as
     discarded, so the card becomes critical.
+  - Nothing is pinned if the discard was the card's last copy (only a mistake can do that).
   - Any discard of such a clued card at level 3 is read this way, mistakes included, except a forced
     discard from a hand with no chop, or of a card already out of Good Touch (a fixed card).
   - The viewer gives one even when their card is fully known (the table then sees it as trash), since

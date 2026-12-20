@@ -156,13 +156,27 @@ const isFix = (reading: ClueReading) =>
   reading.interpretations.length > 0 &&
   reading.interpretations.every((interpretation) => interpretation.kind === "fix");
 
-/** `reading` with its pending play and save interpretations of `fixed` ruled out on `turn`. */
-function fixedBy(reading: PastReading, fixed: CardId, turn: number): PastReading {
-  if (reading.focus !== fixed || isFix(reading)) return reading;
-  const interpretations = reading.interpretations.map((interpretation) =>
-    interpretation.ruledOutOn === null ? { ...interpretation, ruledOutOn: turn } : interpretation,
-  );
-  return { ...reading, interpretations };
+/**
+ * `reading` after a Fix Clue on `fixed`, which the table had wrongly noted as one of `wrong`: if it
+ * was about `fixed`, its pending play and save interpretations are ruled out on `turn`. Otherwise
+ * its interpretations that a `wrong` identity ruled out are possible again: whatever still rules
+ * them out does so again when the event is resolved.
+ */
+function fixedBy(reading: PastReading, fixed: CardId, wrong: Note, turn: number): PastReading {
+  if (isFix(reading)) return reading;
+  const interpretations = reading.interpretations.map((interpretation) => {
+    if (reading.focus === fixed) {
+      return interpretation.ruledOutOn === null
+        ? { ...interpretation, ruledOutOn: turn }
+        : interpretation;
+    }
+    return interpretation.ruledOutOn !== null && couldBe(wrong, interpretation.focusIdentity)
+      ? { ...interpretation, ruledOutOn: null }
+      : interpretation;
+  });
+  return interpretations.every((each, i) => each === reading.interpretations[i])
+    ? reading
+    : { ...reading, interpretations };
 }
 
 /** A reading's interpretations that have not been ruled out. */
@@ -312,8 +326,12 @@ export function advance(view: PlayerView, knowledge: Knowledge, event: GameEvent
   if (event.type === "clue") {
     const { seat: giver, target, clue, touched } = event;
     const reading = readClue(view, table, { giver, target, clue, touched }, turn, readings);
-    // A Fix Clue says the card was never what earlier clues focused on it said.
-    if (isFix(reading)) readings = readings.map((each) => fixedBy(each, reading.focus, turn));
+    // A Fix Clue says the card was never what earlier clues focused on it said, nor what Good Touch
+    // said, so the readings that note ruled out come back.
+    if (isFix(reading)) {
+      const wrong = table.common[reading.focus]!;
+      readings = readings.map((each) => fixedBy(each, reading.focus, wrong, turn));
+    }
     readings = [...readings, { ...reading, turn }];
     common = applyReading(view, table, reading, table.common);
     clued = applyReading(view, table, reading, knowledge.clued);
@@ -371,6 +389,9 @@ function sarcasticTarget(
   if (facts.isTrash(card, cardId) || common[cardId]!.every((each) => facts.isTrash(each, cardId))) {
     return undefined;
   }
+  // Counting this discard, if it was the last copy, nobody else can hold one.
+  const discarded = moment.discardPile.filter((id) => sameCard(view.cards[id]!.card!, card));
+  if (discarded.length + 1 >= copies(view.config, card)) return undefined;
   const candidates = moment.hands
     .filter((_, other) => other !== seat)
     .flat()
@@ -471,7 +492,7 @@ export function readClue(
   table: Table,
   given: GivenClue,
   turn: number,
-  readings: readonly PastReading[] = [],
+  readings: readonly PastReading[],
 ): ClueReading {
   const uses = (convention: ConventionId) => applies(convention, table.level);
   const focus = clueFocus(view, table, given);

@@ -586,7 +586,7 @@ function judgeFix(
     reason(
       convention,
       [fixed],
-      `Cluing ${said} is a Fix Clue: it shows the ${name(card)} is trash.`,
+      `Cluing ${said} is a ${convention === "fix-clue-no-info" ? "Stop" : "Fix"} Clue: it shows the ${name(card)} is trash.`,
     ),
   ];
   if (wouldPlay) {

@@ -139,4 +139,27 @@ describe("the Fix Clue that gives no additional information", () => {
     expect(stop.category).toBe("violates");
     expect(stop.reasons[0]!.convention).toBe("fix-clue-no-info");
   });
+
+  it("brings back what the wrong note ruled out", () => {
+    // Alice's 5 Stall on Bob's p5 could be any 5. Bob's purple clue on Cathy's p1 makes it the p5 by
+    // Good Touch (purple is up to 4), which rules the p5 out for Bob's 5. Alice's Stop Clue shows
+    // Cathy's card was bad, so Bob's 5 can be the p5 again.
+    const noted = deal({
+      hands: [
+        ["g2", "y2", "b4", "r2", "g3"],
+        ["r4", "p5", "g4", "y4", "b3"],
+        ["p1", "r3", "y3", "g3", "b2"],
+      ],
+      stacks: { purple: 4 },
+    })
+      .clue(BOB, 5)
+      .clue(CATHY, "purple")
+      .discard(4);
+    const bobsFive = noted.cardAt(1, BOB);
+    const common = (game: Scenario) => names(read(game, CATHY, 3).common[bobsFive]!);
+    expect(common(noted)).not.toContain("p5");
+    const stopped = noted.clue(CATHY, "purple");
+    expect(lastReading(stopped, CATHY).conventions).toEqual(["fix-clue-no-info"]);
+    expect(common(stopped)).toContain("p5");
+  });
 });

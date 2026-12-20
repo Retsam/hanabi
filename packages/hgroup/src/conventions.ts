@@ -48,6 +48,7 @@ export const CONVENTION_LEVELS = {
   // `applies` for them. Listed so the level 3 docs and reviews can name them.
   "information-lock": 3,
   efficiency: 3,
+  // `tempo` is specced but not modelled, so it isn't listed.
 } as const satisfies Record<string, Level>;
 
 export type ConventionId = keyof typeof CONVENTION_LEVELS;

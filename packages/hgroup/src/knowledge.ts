@@ -354,7 +354,8 @@ export function advance(view: PlayerView, knowledge: Knowledge, event: GameEvent
  * The card a Sarcastic Discard passes back (`sarcastic-discard`): a player discarded a clued card the
  * table didn't know was trash, and it is still needed, so another player holds a clued copy. If one
  * clued card in another hand could be it, that card is it. If several could, the site only promises
- * one of them is, so nothing is pinned.
+ * one of them is, so nothing is pinned. Finessed cards count as clued. A discard from a hand with no
+ * chop was forced, so it passes nothing back.
  */
 function sarcasticTarget(
   view: PlayerView,
@@ -364,6 +365,8 @@ function sarcasticTarget(
   const { moment, common, level, badTouched } = table;
   const { cardId, card, seat } = event;
   if (!applies("sarcastic-discard", level) || !isClued(moment, cardId)) return undefined;
+  // A player with no chop had to discard a clued card, and a card out of Good Touch says nothing.
+  if (chop(table, seat) === null || badTouched.includes(cardId)) return undefined;
   const facts = tableFacts(view, table);
   if (facts.isTrash(card, cardId) || common[cardId]!.every((each) => facts.isTrash(each, cardId))) {
     return undefined;
@@ -371,7 +374,9 @@ function sarcasticTarget(
   const candidates = moment.hands
     .filter((_, other) => other !== seat)
     .flat()
-    .filter((id) => isClued(moment, id) && !badTouched.includes(id) && couldBe(common[id]!, card));
+    .filter(
+      (id) => countsAsClued(table, id) && !badTouched.includes(id) && couldBe(common[id]!, card),
+    );
   return candidates.length === 1 ? candidates[0] : undefined;
 }
 

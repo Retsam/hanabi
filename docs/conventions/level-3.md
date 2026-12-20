@@ -118,7 +118,10 @@ content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`p
   - If several clued cards could be it, the site only promises that one of them is, without saying
     which. Notes can't hold "one of these two", so nothing is pinned. The discarded copy still counts as
     discarded, so the card becomes critical.
-  - Any discard of such a clued card at level 3 is read this way, mistakes included.
+  - Any discard of such a clued card at level 3 is read this way, mistakes included, except a forced
+    discard from a hand with no chop, or of a card already out of Good Touch (a fixed card).
+  - The viewer gives one even when their card is fully known (the table then sees it as trash), since
+    the other holder may not know theirs. An owed prompt or finesse (mandated, 100) still comes first.
   - The discarder's private knowledge is checked without Good Touch against the clued cards they see
     (`privateKnowledge` with `goodTouchSeen` false). Otherwise that Good Touch would hide the duplicate
     from them.

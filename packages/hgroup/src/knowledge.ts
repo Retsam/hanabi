@@ -500,7 +500,9 @@ function fixReading(
       ? before.filter(fits)
       : cluePossibilities(view.config, moment.clues[id]!).filter(fits);
     const trash = (card: Card) => facts.isTrash(card, id);
-    if (after.length === 0 || before.every(trash) || !after.every(trash)) return [];
+    // The table thought it could play: only cards that can never play count against that, since
+    // two cards noted as the same identity would each make the other look like trash.
+    if (after.length === 0 || !before.some(facts.isReachable) || !after.every(trash)) return [];
     return [{ id, after }];
   });
   const [first] = fixed;
@@ -1217,7 +1219,14 @@ export function privateKnowledge(view: Sight, knowledge: Knowledge): Note[] {
   // If the table misread a clue, what the viewer sees can rule out every card the table allows.
   // Such a card falls back to what the rules allow. The clues are the table's, which may include
   // one the viewer is only considering.
-  const rules = possibilities(view, (id) => cluePossibilities(view.config, moment.clues[id]!));
+  const byClues = new Map<string, Note>();
+  const rules = possibilities(view, (id) => {
+    // Shared lists, so `possibilities` converts each one once.
+    const clues = moment.clues[id]!;
+    const key = JSON.stringify(clues);
+    if (!byClues.has(key)) byClues.set(key, cluePossibilities(view.config, clues));
+    return byClues.get(key)!;
+  });
   const fallBack = (notes: Note[]) =>
     notes.map((note, id) => (note.length > 0 ? note : rules[id]!));
   // A tentative card the viewer sees was trash, though Good Touch said otherwise.
@@ -1443,6 +1452,8 @@ export function tableFacts(
 
   return {
     next,
+    /** Whether `card` can still be played: it isn't on its stack and no card below it is lost. */
+    isReachable: reachable,
     /** Whether `card` is the next card its suit needs. */
     isNext: (card: Card) => {
       const needed = next(card.suit);

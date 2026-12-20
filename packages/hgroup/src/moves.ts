@@ -499,7 +499,8 @@ function judgeClue(judge: Judge, given: Given): RankedMove {
 
 /**
  * A Fix Clue (`fix-clue`): it shows the receiver a clued card is trash. One clue to stop one misplay
- * is worth it (`misplay-cost`), so a fix of a card the receiver thinks is playable is mandated. A fix
+ * is worth it (`misplay-cost`), so a fix of a card the receiver thinks is playable is mandated, unless
+ * a save is urgent. A fix
  * of a card they would only play later is still worth a card. The other cards it newly touches are
  * worth what they would be on any clue, and cost as much when they are trash.
  */
@@ -513,8 +514,22 @@ function judgeFix(
   const { knowledge, seen } = judge;
   const fixed = after.readings.at(-1)!.focus;
   const card = seen(fixed)!;
+  // Trash the holder can tell: it can never play, or another hand holds it clued. Their own cards
+  // noted as the same card don't count: each would make the other look like trash.
+  const elsewhere = knowledge.moment.hands
+    .filter((_, seat) => seat !== given.target)
+    .flat()
+    .filter((id) => isClued(knowledge.moment, id) && !knowledge.badTouched.includes(id))
+    .flatMap((id) => seen(id) ?? []);
   const isTrash = (note: Note) =>
-    note.length > 0 && note.every((each) => judge.isTrash(each, fixed));
+    note.length > 0 &&
+    note.every(
+      (each) => !judge.facts.isReachable(each) || elsewhere.some((other) => sameCard(other, each)),
+    );
+  if (!judge.isTrash(card, fixed)) {
+    const text = `Cluing ${said} would be read as a Fix Clue, but the ${name(card)} is not trash.`;
+    return verdict("violates", -30, [reason("fix-clue", [fixed], text)]);
+  }
   const before = seatKnows(judge, knowledge, given.target)[fixed]!;
   if (isTrash(before)) {
     const text = `Cluing ${said} would fix the ${name(card)}, but its holder already knows it is trash.`;
@@ -525,6 +540,8 @@ function judgeFix(
     return verdict("violates", -30, [reason("fix-clue", [fixed], text)]);
   }
   const wouldPlay = before.every((each) => isPlayable(knowledge.moment, each));
+  // The Save Principle comes first: a fix waits while a save is urgent.
+  const mandated = wouldPlay && judge.urgent === null;
   const reasons = [
     reason(
       "fix-clue",
@@ -544,7 +561,7 @@ function judgeFix(
     const cards = bad.map((id) => `the ${name(seen(id)!)}`).join(" and ");
     reasons.push(reason("good-touch", bad, `It also touches ${cards}, which is trash.`));
   }
-  return verdict(wouldPlay ? "mandated" : "permitted", score, reasons);
+  return verdict(mandated ? "mandated" : "permitted", score, reasons);
 }
 
 const isSave = (interpretation: Interpretation) => interpretation.kind === "save";

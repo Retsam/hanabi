@@ -29,7 +29,7 @@ export const clueName = (clue: Clue) => String(clue.value);
 export function describeMisplay(you: Seat, misplay: Misplay): string {
   const { card, interpretation } = misplay;
   if (interpretation === undefined) return cardName(card);
-  if (interpretation.kind === "save") return `${cardName(card)} (save)`;
+  if (interpretation.kind !== "play") return `${cardName(card)} (${interpretation.kind})`;
   const who = (seat: Seat) => (seat === you ? "you" : seatName(you, seat));
   const steps = interpretation.connections.map((connection) =>
     connection.kind === "delayed"

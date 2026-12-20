@@ -275,6 +275,25 @@ made: the runner-up when the move made ranked first. A move that breaks a conven
 off-convention move included, shows up as a `violates` move. `pnpm simulate --review` prints the review of
 each self-play game, where every move ranks first, so it shows how close the runner-up was.
 
+### LLM playtester
+
+There's no oracle for whether the engine played well, so `pnpm playtest` asks an LLM to look for bugs
+the way a human player notices "odd" moves. It plays seeded self-play games with occasional mistakes
+(`--mistakes`, default 0.1: many bugs show up in how the engine reacts to a teammate's slip) and writes
+each one as an omniscient transcript (`describeGame` in `transcript.ts`): every hand, the clues, what
+the table thinks each clued card is, the clue readings still waiting on plays, and the engine's top moves
+with their reasons. It then runs `claude -p` on each transcript, with no tools, using a system prompt
+built from `packages/ai/playtest/prompt.md`, the level's rows of `H-GROUP-LEVELS.md` and the
+`docs/conventions` specs. The prompt scopes it to bugs and convention violations, not strategy, and
+lists settled rulings it shouldn't report.
+
+It needs the `claude` CLI installed and signed in, and it defaults to Haiku. In a November 2026 trial,
+a game cost about $0.05 to $0.12 and took 3 to 8 minutes. Haiku found known past bugs replayed on pre-fix
+code, but about half its findings were misreadings of the board, so check each finding before acting on
+it. Output goes to `playtest-out/` (git-ignored): `prompt.md`, and for each game its replay JSON,
+transcript and review, plus `findings.json` with all findings. `--replay <file>` reviews a saved game
+instead, and `--dry-run` writes the prompt and transcripts without calling Claude.
+
 ## Replays
 
 The canonical replay format is the config, the dealt deck and the action list:

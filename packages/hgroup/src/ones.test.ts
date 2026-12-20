@@ -8,6 +8,7 @@ import { read } from "./testing/knowledge.ts";
 
 const ALICE = 0;
 const BOB = 1;
+const CATHY = 2;
 
 /** The cards whoever is to play would play, best first, at `level`, as slots in their hand. */
 const playOrder = (game: Scenario, level = 3) => {
@@ -28,9 +29,9 @@ const focusSlot = (game: Scenario, target: number, level = 3) => {
 // Bob, touching three 1's on slots 2, 3 and 4 (here 1 to 3, counting from 0).
 const opening = deal({
   hands: [
-    ["g4", "y4", "b4", "r4", "p4"],
+    ["g4", "y4", "b4", "r4", "p5"],
     ["g3", "y1", "b1", "p1", "p3"],
-    ["r3", "y3", "b3", "g2", "y2"],
+    ["r3", "y3", "b3", "g2", "y5"],
   ],
 }).clue(BOB, 1);
 
@@ -46,6 +47,17 @@ describe("playing multiple 1's", () => {
   it("reads a 1 clue as focused on the 1 that plays first", () => {
     expect(focusSlot(opening, BOB)).toBe(3);
     expect(focusSlot(opening, BOB, 2)).toBe(1);
+  });
+
+  it("is read the same way by the other players", () => {
+    const bobsFocus = read(opening, ALICE, 3).readings.at(-1)!.focus;
+    expect(opening.state.hands[BOB]!.indexOf(bobsFocus)).toBe(3);
+  });
+
+  it("keeps the order when a 1 clue touches no new card", () => {
+    // Bob and Cathy give 5 Saves, then Alice clues 1 to Bob again.
+    const again = opening.clue(CATHY, 5).clue(ALICE, 5).clue(BOB, 1);
+    expect(playOrder(again)).toEqual([3, 2, 1]);
   });
 
   // level-3#part-2---the-fresh-1s-rule: Bob plays his oldest 1 and draws an r1. Alice clues 1 again,
@@ -77,5 +89,9 @@ describe("playing multiple 1's", () => {
     expect(chopFocus.hands[ALICE]).toEqual(["r1", "g1", "b1", "g4", "p1"]);
     expect(focusSlot(chopFocus, ALICE)).toBe(4);
     expect(playOrder(chopFocus)).toEqual([4, 0, 2, 1]);
+  });
+
+  it("plays leftmost first below level 3, even with a chop focus", () => {
+    expect(playOrder(chopFocus, 2)).toEqual([0, 1, 2, 4]);
   });
 });

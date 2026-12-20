@@ -37,7 +37,7 @@ import {
 } from "./knowledge.ts";
 import { clueMatches, cluePossibilities, sameCard, type Sight } from "./possibilities.ts";
 import { couldBe, identity, narrowed, type Note } from "./notes.ts";
-import { onesOrder, touchedByOne } from "./ones.ts";
+import { isOneClue, onesOrder, touchedByOne } from "./ones.ts";
 import { seatsAfter, uniqBy } from "./util.ts";
 
 /**
@@ -280,7 +280,10 @@ function onesBefore(judge: Judge, id: CardId): number {
   const ones = moment.hands[view.seat]!.filter(
     (each) => touchedByOne(moment, each) && playable(each),
   );
-  return onesOrder(view.opening, knowledge.readings, view.seat, ones).indexOf(id);
+  const chopFoci = knowledge.readings
+    .filter((reading) => reading.onChop && isOneClue(reading.clue))
+    .map((reading) => reading.focus);
+  return onesOrder(view.opening, chopFoci, view.seat, ones).indexOf(id);
 }
 
 /**

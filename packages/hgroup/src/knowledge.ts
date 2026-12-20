@@ -23,6 +23,7 @@ import {
   type Sight,
 } from "./possibilities.ts";
 import { couldBe, identity, narrowed, type Note, sameSizes } from "./notes.ts";
+import { freshFirst, isOneClue } from "./ones.ts";
 import { assert, fixpoint, seatsAfter, uniqBy } from "./util.ts";
 
 /** The table at one moment and what every player agreed each card could be by then. */
@@ -414,7 +415,7 @@ export function readClue(
   turn: number,
 ): ClueReading {
   const uses = (convention: ConventionId) => applies(convention, table.level);
-  const focus = clueFocus(table, given);
+  const focus = clueFocus(view, table, given);
   const giverClued = table.moment.hands[given.giver]!.filter((id) => countsAsClued(table, id));
   const giverSawOffChop = table.moment.hands.flatMap((hand, seat) =>
     seat === given.giver || seat === given.target
@@ -547,13 +548,18 @@ const readAs = (
 
 /**
  * The card a clue is about (`clue-focus`): the chop if the clue newly touched it, else the leftmost
- * newly touched card, else (a clue that touches nothing new) the leftmost card it touches.
+ * newly touched card, else (a clue that touches nothing new) the leftmost card it touches. A 1 clue
+ * is about the newly touched 1 that plays first (`play-order-1s`).
  */
-function clueFocus(table: Table, { target, touched }: GivenClue): CardId {
+function clueFocus(view: PlayerView, table: Table, { target, touched, clue }: GivenClue): CardId {
   const newlyTouched = touched.filter((id) => !countsAsClued(table, id));
   const chopId = chop(table, target);
   if (chopId !== null && newlyTouched.includes(chopId)) return chopId;
-  return newlyTouched[0] ?? touched[0]!;
+  const ordered =
+    isOneClue(clue) && applies("play-order-1s", table.level)
+      ? freshFirst(view.opening, target, newlyTouched)
+      : newlyTouched;
+  return ordered[0] ?? touched[0]!;
 }
 
 /** The save a rank clue on chop always is: a 5 Save or a 2 Save. */

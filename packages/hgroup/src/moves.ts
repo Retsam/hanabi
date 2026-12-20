@@ -449,6 +449,7 @@ function judgeClue(judge: Judge, given: Given): RankedMove {
       reason(null, given.touched, `Cluing ${said} is neither a play clue nor a save clue.`),
     ]);
   }
+  if (reading.conventions.includes("fix-clue")) return judgeFix(judge, given, after, verdict, said);
   const focusCard = judge.seen(reading.focus)!;
   // Connections are found among the cards as the clue leaves them: it can rule some out.
   const real = live.filter((interpretation) => isReal(judge, after, interpretation, focusCard));
@@ -494,6 +495,56 @@ function judgeClue(judge: Judge, given: Given): RankedMove {
     if (finding.mandated) category = "mandated";
   }
   return verdict(category, score, reasons);
+}
+
+/**
+ * A Fix Clue (`fix-clue`): it shows the receiver a clued card is trash. One clue to stop one misplay
+ * is worth it (`misplay-cost`), so a fix of a card the receiver thinks is playable is mandated. A fix
+ * of a card they would only play later is still worth a card. The other cards it newly touches are
+ * worth what they would be on any clue, and cost as much when they are trash.
+ */
+function judgeFix(
+  judge: Judge,
+  given: Given,
+  after: Knowledge,
+  verdict: (category: Category, score: number, reasons: Reason[]) => RankedMove,
+  said: string,
+): RankedMove {
+  const { knowledge, seen } = judge;
+  const fixed = after.readings.at(-1)!.focus;
+  const card = seen(fixed)!;
+  const isTrash = (note: Note) =>
+    note.length > 0 && note.every((each) => judge.isTrash(each, fixed));
+  const before = seatKnows(judge, knowledge, given.target)[fixed]!;
+  if (isTrash(before)) {
+    const text = `Cluing ${said} would fix the ${name(card)}, but its holder already knows it is trash.`;
+    return verdict("violates", -1, [reason("minimum-clue-value", given.touched, text)]);
+  }
+  if (!isTrash(seatKnows(judge, after, given.target)[fixed]!)) {
+    const text = `Cluing ${said} would be read as a Fix Clue, but its holder can't tell the ${name(card)} is trash.`;
+    return verdict("violates", -30, [reason("fix-clue", [fixed], text)]);
+  }
+  const wouldPlay = before.every((each) => isPlayable(knowledge.moment, each));
+  const reasons = [
+    reason(
+      "fix-clue",
+      [fixed],
+      `Cluing ${said} is a Fix Clue: it shows the ${name(card)} is trash.`,
+    ),
+  ];
+  if (wouldPlay) {
+    const text = "Its holder thinks it is playable: one clue to stop a misplay is worth it.";
+    reasons.push(reason("misplay-cost", [fixed], text));
+  }
+  const newlyTouched = given.touched.filter((id) => !countsAsClued(knowledge, id));
+  const bad = newlyTouched.filter((id) => judge.isTrash(seen(id)!, id));
+  let score = (wouldPlay ? 40 : 20) + 10 * (newlyTouched.length - 2 * bad.length);
+  if (judge.view.clueTokens === 1) score -= 5;
+  if (bad.length > 0) {
+    const cards = bad.map((id) => `the ${name(seen(id)!)}`).join(" and ");
+    reasons.push(reason("good-touch", bad, `It also touches ${cards}, which is trash.`));
+  }
+  return verdict(wouldPlay ? "mandated" : "permitted", score, reasons);
 }
 
 const isSave = (interpretation: Interpretation) => interpretation.kind === "save";

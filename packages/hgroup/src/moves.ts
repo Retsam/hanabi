@@ -449,7 +449,9 @@ function judgeClue(judge: Judge, given: Given): RankedMove {
       reason(null, given.touched, `Cluing ${said} is neither a play clue nor a save clue.`),
     ]);
   }
-  if (reading.conventions.includes("fix-clue")) return judgeFix(judge, given, after, verdict, said);
+  if (live.every((interpretation) => interpretation.kind === "fix")) {
+    return judgeFix(judge, given, after, verdict, said);
+  }
   const focusCard = judge.seen(reading.focus)!;
   // Connections are found among the cards as the clue leaves them: it can rule some out.
   const real = live.filter((interpretation) => isReal(judge, after, interpretation, focusCard));
@@ -512,8 +514,10 @@ function judgeFix(
   said: string,
 ): RankedMove {
   const { knowledge, seen } = judge;
-  const fixed = after.readings.at(-1)!.focus;
+  const reading = after.readings.at(-1)!;
+  const fixed = reading.focus;
   const card = seen(fixed)!;
+  const convention = reading.conventions[0]!;
   // Trash the holder can tell: it can never play, or another hand holds it clued. Their own cards
   // noted as the same card don't count: each would make the other look like trash.
   const elsewhere = knowledge.moment.hands
@@ -528,7 +532,7 @@ function judgeFix(
     );
   if (!judge.isTrash(card, fixed)) {
     const text = `Cluing ${said} would be read as a Fix Clue, but the ${name(card)} is not trash.`;
-    return verdict("violates", -30, [reason("fix-clue", [fixed], text)]);
+    return verdict("violates", -30, [reason(convention, [fixed], text)]);
   }
   const before = seatKnows(judge, knowledge, given.target)[fixed]!;
   if (isTrash(before)) {
@@ -537,14 +541,14 @@ function judgeFix(
   }
   if (!isTrash(seatKnows(judge, after, given.target)[fixed]!)) {
     const text = `Cluing ${said} would be read as a Fix Clue, but its holder can't tell the ${name(card)} is trash.`;
-    return verdict("violates", -30, [reason("fix-clue", [fixed], text)]);
+    return verdict("violates", -30, [reason(convention, [fixed], text)]);
   }
   const wouldPlay = before.every((each) => isPlayable(knowledge.moment, each));
   // The Save Principle comes first: a fix waits while a save is urgent.
   const mandated = wouldPlay && judge.urgent === null;
   const reasons = [
     reason(
-      "fix-clue",
+      convention,
       [fixed],
       `Cluing ${said} is a Fix Clue: it shows the ${name(card)} is trash.`,
     ),
@@ -557,6 +561,8 @@ function judgeFix(
   const bad = newlyTouched.filter((id) => judge.isTrash(seen(id)!, id));
   let score = (wouldPlay ? 40 : 20) + 10 * (newlyTouched.length - 2 * bad.length);
   if (judge.view.clueTokens === 1) score -= 5;
+  // A Stop Clue only works while the card is about to play, so a clue that fills it in is clearer.
+  if (convention === "fix-clue-no-info") score -= 1;
   if (bad.length > 0) {
     const cards = bad.map((id) => `the ${name(seen(id)!)}`).join(" and ");
     reasons.push(reason("good-touch", bad, `It also touches ${cards}, which is trash.`));

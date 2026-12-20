@@ -23,7 +23,7 @@ import {
   type Sight,
 } from "./possibilities.ts";
 import { couldBe, identity, narrowed, type Note, sameSizes } from "./notes.ts";
-import { freshFirst, isOneClue } from "./ones.ts";
+import { freshFirst, isOneClue, touchedByOne } from "./ones.ts";
 import { assert, fixpoint, seatsAfter, uniqBy } from "./util.ts";
 
 /** The table at one moment and what every player agreed each card could be by then. */
@@ -150,6 +150,11 @@ export interface Knowledge extends Table {
    */
   readonly clued: readonly Note[];
 }
+
+/** Whether a clue was read as a Fix Clue (`fix-clue`, `fix-clue-no-info`). */
+const isFix = (reading: ClueReading) =>
+  reading.interpretations.length > 0 &&
+  reading.interpretations.every((interpretation) => interpretation.kind === "fix");
 
 /** A reading's interpretations that have not been ruled out. */
 export const pending = (reading: ClueReading) =>
@@ -294,6 +299,7 @@ export function advance(view: PlayerView, knowledge: Knowledge, event: GameEvent
   let common: Note[];
   let clued: Note[];
   let added: CardId[] = [];
+  let fixed: CardId[] = [];
   if (event.type === "clue") {
     const { seat: giver, target, clue, touched } = event;
     const reading = readClue(view, table, { giver, target, clue, touched }, turn);
@@ -301,6 +307,8 @@ export function advance(view: PlayerView, knowledge: Knowledge, event: GameEvent
     common = applyReading(view, table, reading, table.common);
     clued = applyReading(view, table, reading, knowledge.clued);
     added = tentativelyTouched(table, reading);
+    // A Fix Clue's card leaves Good Touch at once, so nothing narrows it back to a good card.
+    if (isFix(reading)) fixed = [reading.focus];
   } else {
     common = table.common.with(event.cardId, [event.card]);
     clued = knowledge.clued.with(event.cardId, [event.card]);
@@ -319,6 +327,7 @@ export function advance(view: PlayerView, knowledge: Knowledge, event: GameEvent
     moment: applyEvent(view.config, moment, event),
     common,
     tentative: [...tentative, ...added],
+    badTouched: [...badTouched, ...fixed],
     earlyGame: earlyGame && event.type !== "discard",
   };
   const next = resolve(view, after, readings, clued, { turn, event, before: moment });
@@ -441,6 +450,10 @@ export function readClue(
     const fix = fixReading(view, table, given, facts);
     if (fix !== undefined) return { ...offConvention, ...fix, onChop: false };
   }
+  if (uses("fix-clue-no-info")) {
+    const stop = stopReading(view, table, given, facts);
+    if (stop !== undefined) return { ...offConvention, ...stop, onChop: false };
+  }
   const read: ClueOnTable = {
     view,
     table,
@@ -516,6 +529,52 @@ function fixReading(
     interpretations: first.after.map((card) => ({
       ...readAs("fix", card, conventions),
       badTouch: [first.id],
+    })),
+    conventions,
+  };
+}
+
+/**
+ * A Fix Clue that gives no additional information, or Stop Clue (`fix-clue-no-info`): the clue touches
+ * no new card and tells the table nothing new about the cards it touches, but re-touches a card its holder was about to play. It
+ * must mean something, so that card is bad: the focus is read as each trash card its clues allow, and
+ * it leaves Good Touch. It fixes only the card that would play first: the leftmost, or for 1's the
+ * first in play order (`play-order-1s`). Undefined if the clue isn't one.
+ */
+function stopReading(
+  view: PlayerView,
+  table: Table,
+  given: GivenClue,
+  facts: TableFacts,
+): Pick<ClueReading, "focus" | "interpretations" | "conventions"> | undefined {
+  const { moment, common } = table;
+  if (given.touched.some((id) => !isClued(moment, id))) return undefined;
+  // Negative information on cards it doesn't touch doesn't count: only the touched cards matter.
+  const fits = (card: Card) => clueMatches(card, given.clue);
+  if (!given.touched.every((id) => common[id]!.every(fits))) return undefined;
+  const aboutToPlay = given.touched.filter((id) => {
+    const note = common[id]!;
+    return (
+      !table.badTouched.includes(id) &&
+      note.length > 0 &&
+      note.every((card) => isPlayable(moment, card))
+    );
+  });
+  const ordered = aboutToPlay.every((id) => touchedByOne(moment, id))
+    ? freshFirst(view.opening, given.target, aboutToPlay)
+    : aboutToPlay;
+  const stopped = ordered[0];
+  if (stopped === undefined) return undefined;
+  const bad = cluePossibilities(view.config, moment.clues[stopped]!).filter((card) =>
+    facts.isTrash(card, stopped),
+  );
+  if (bad.length === 0) return undefined;
+  const conventions: ConventionId[] = ["fix-clue-no-info"];
+  return {
+    focus: stopped,
+    interpretations: bad.map((card) => ({
+      ...readAs("fix", card, conventions),
+      badTouch: [stopped],
     })),
     conventions,
   };
@@ -874,7 +933,9 @@ function applyReading(
     const fits = (card: Card) => clueMatches(card, reading.clue) === isTouched;
     // If an earlier misread ruled out what the clue now says, fall back to the rules.
     const rules = () => cluePossibilities(view.config, moment.clues[id]!).filter(fits);
-    const touched = before.some(fits) ? before.filter(fits) : rules();
+    // A fixed card was never what Good Touch said, so it goes back to what its clues allow.
+    const fixed = id === reading.focus && isFix(reading);
+    const touched = before.some(fits) && !fixed ? before.filter(fits) : rules();
     if (!isTouched) {
       common[id] = touched;
       continue;
@@ -1246,6 +1307,14 @@ export function privateKnowledge(view: Sight, knowledge: Knowledge): Note[] {
       const fits = fitting(view, knowledge, reading, known);
       if (fits.length === 0) continue;
       const live = preferred(fits, seesBadTouch);
+      // A card every reading says is trash falls back to its clues first (as in `narrow`).
+      for (const id of live[0]!.badTouch ?? []) {
+        if (!live.every((each) => each.badTouch?.includes(id))) continue;
+        notes[id] = narrowed(
+          rules[id]!,
+          (card) => !visibleClued.some((seen) => seen.id !== id && sameCard(seen.card, card)),
+        );
+      }
       narrowNote(
         notes,
         reading.focus,
@@ -1255,13 +1324,6 @@ export function privateKnowledge(view: Sight, knowledge: Knowledge): Note[] {
       for (const [id, cards] of pinned(knowledge, live, could)) {
         narrowNote(notes, id, cards);
         read.add(id);
-      }
-      for (const id of live[0]!.badTouch ?? []) {
-        if (!live.every((each) => each.badTouch?.includes(id))) continue;
-        notes[id] = narrowed(
-          rules[id]!,
-          (card) => !visibleClued.some((seen) => seen.id !== id && sameCard(seen.card, card)),
-        );
       }
     }
     // A card a clue's reading pins down counts as seen, so a Good Touch guess about another card

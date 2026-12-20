@@ -3,7 +3,8 @@
 Specs for the level 3 conventions `@hanabi/hgroup` implements so far, by their ids in
 [H-GROUP-LEVELS.md](../H-GROUP-LEVELS.md), in the same shape as [level-1.md](./level-1.md). The site's
 content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`play-order-1s`) and
-`packages/hgroup/src/fix.test.ts` (`fix-clue`, `fix-clue-multiple`, `misplay-cost`).
+`packages/hgroup/src/fix.test.ts` (`fix-clue`, `fix-clue-multiple`, `misplay-cost`) and
+`packages/hgroup/src/stop.test.ts` (`fix-clue-no-info`).
 
 ## `play-order-1s`
 
@@ -76,3 +77,23 @@ content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`p
   strike would lose the game.
 - **Ranking:** a single Fix Clue on a card its holder thinks is playable is mandated. Nothing plans
   two-clue fixes, so the second half of the principle needs no code yet.
+
+## `fix-clue-no-info`
+
+- **Source:** [level 3](https://hanabi.github.io/level-3#the-fix-clue-that-gives-no-additional-information).
+- **Preconditions:** the clue touches no new card, and it tells the table nothing new about the cards
+  it touches (each one's note already fits it). One of them is about to play: the table knows it is
+  playable. Negative information on the cards it doesn't touch is ignored, since freshly drawn cards
+  always get some.
+- **Interpretation:** a Stop Clue: the card that was about to play is bad. That is the leftmost such card,
+  or for 1's the first in play order (`play-order-1s`). It fixes only that one card. The focus is
+  read as each trash card its clues allow, and like a Fix Clue it leaves Good Touch at once
+  (`Table.badTouched`).
+- **Rules out:** any play reading of the clue on the re-touched card.
+- **Ranking:** as `fix-clue`, one point lower, since a clue that fills the card in is clearer. A clue the
+  viewer would give that reads as a Stop Clue on a card that isn't trash violates `fix-clue-no-info`.
+- **Judgment calls:**
+  - For 1's, the stopped card follows the Fresh 1's Rule but not a Chop Focus from an earlier clue,
+    which reading a single clue can't see. The ranking uses the full play order.
+  - Tempo Clues (level 6) aren't read, so at level 3 a clue that re-touches a card about to play is
+    always a Stop Clue, as the site says for level 3 players.

@@ -1,0 +1,93 @@
+// Scenario tests for the Fix Clue that gives no additional information, or Stop Clue (level 3), from
+// the H-Group site's level 3 examples. See docs/conventions/level-3.md.
+import { type Action, playerView } from "@hanabi/engine";
+import { deal, type Scenario } from "@hanabi/engine/testing";
+import { describe, expect, it } from "vitest";
+import { privateKnowledge } from "./knowledge.ts";
+import { rankMoves } from "./moves.ts";
+import { names, read } from "./testing/knowledge.ts";
+
+const BOB = 1;
+const CATHY = 2;
+
+const oneToBob: Action = { type: "clue", target: BOB, clue: { kind: "rank", value: 1 } };
+
+/** Every move for whoever is to play, best first, at `level`. */
+const ranked = (game: Scenario, level = 3) =>
+  rankMoves(playerView(game.state, game.state.currentPlayer), level);
+
+/** What `seat` knows a card could be, at `level`, as card names. */
+const knows = (game: Scenario, seat: number, id: number, level = 3) =>
+  names(privateKnowledge(playerView(game.state, seat), read(game, seat, level))[id]!);
+
+/** The latest clue's reading from `seat`'s view at `level`. */
+const lastReading = (game: Scenario, seat: number, level = 3) =>
+  read(game, seat, level).readings.at(-1)!;
+
+// Cathy holds the third r1, so the deck has none left for Bob to draw.
+const cathy = ["r1", "y3", "b5", "g3", "p3"];
+
+describe("the Fix Clue that gives no additional information", () => {
+  // level-3#the-fix-clue-that-gives-no-additional-information: Alice's 1 clue touches three 1's.
+  // Bob plays two of them. The last one is a second r1, but Bob thinks it's a g1, b1 or p1.
+  const two = deal({
+    hands: [["g4", "y4", "b4", "r4", "g2"], ["g4", "r1", "y1", "r1", "p4"], cathy],
+  })
+    .clue(BOB, 1)
+    .play(3)
+    .discard(4)
+    .clue(CATHY, 5)
+    .play(3)
+    .discard(4);
+  const bobsLastOne = two.cardAt(3, BOB);
+
+  it("is needed: Bob would play his last 1", () => {
+    expect(two.name(bobsLastOne)).toBe("r1");
+    expect(knows(two, BOB, bobsLastOne)).toEqual(["g1", "b1", "p1"]);
+  });
+
+  it("is mandated", () => {
+    const stop = ranked(two).find(
+      (move) => JSON.stringify(move.action) === JSON.stringify(oneToBob),
+    )!;
+    expect(stop.category).toBe("mandated");
+    expect(stop.reasons[0]!.convention).toBe("fix-clue-no-info");
+  });
+
+  it("tells Bob the card is bad", () => {
+    const stopped = two.clue(BOB, 1);
+    const reading = lastReading(stopped, BOB);
+    expect(reading.conventions).toEqual(["fix-clue-no-info"]);
+    expect(reading.focus).toBe(bobsLastOne);
+    expect(knows(stopped, BOB, bobsLastOne)).toEqual(["r1", "y1"]);
+    const plays = ranked(stopped).filter(
+      ({ action, category }) => action.type === "play" && category !== "violates",
+    );
+    expect(plays.map(({ action }) => action)).not.toContainEqual({
+      type: "play",
+      cardId: bobsLastOne,
+    });
+  });
+
+  it("is a level 3 convention", () => {
+    expect(lastReading(two.clue(BOB, 1), BOB, 2).conventions).not.toContain("fix-clue-no-info");
+  });
+
+  // The site's second example: Bob plays one of three 1's, and Alice's 1 clue re-touches the other
+  // two. Only the one Bob was about to play (the oldest) is bad; he plays the other.
+  const one = deal({
+    hands: [["g4", "y4", "b4", "r4", "g2"], ["g4", "y1", "r1", "r1", "p4"], cathy],
+  })
+    .clue(BOB, 1)
+    .play(3)
+    .discard(4)
+    .clue(BOB, 1);
+
+  it("fixes only the 1 that was about to play", () => {
+    const oldest = one.cardAt(3, BOB);
+    const other = one.cardAt(2, BOB);
+    expect(lastReading(one, BOB).focus).toBe(oldest);
+    expect(knows(one, BOB, oldest)).toEqual(["r1"]);
+    expect(ranked(one)[0]!.action).toEqual({ type: "play", cardId: other });
+  });
+});

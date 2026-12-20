@@ -81,19 +81,21 @@ content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`p
 ## `fix-clue-no-info`
 
 - **Source:** [level 3](https://hanabi.github.io/level-3#the-fix-clue-that-gives-no-additional-information).
-- **Preconditions:** the clue touches no new card, and it tells the table nothing new about the cards
-  it touches (each one's note already fits it). One of them is about to play: the table knows it is
-  playable. Negative information on the cards it doesn't touch is ignored, since freshly drawn cards
-  always get some.
+- **Preconditions:** the clue touches no new card, and it tells the table nothing new about the
+  holder's clued cards (each one's note already fits it). One of the cards it touches is about to
+  play: the table knows it is playable. Negative information on unclued cards is ignored, since
+  freshly drawn cards always get some.
 - **Interpretation:** a Stop Clue: the card that was about to play is bad. That is the leftmost such card,
   or for 1's the first in play order (`play-order-1s`). It fixes only that one card. The focus is
   read as each trash card its clues allow, and like a Fix Clue it leaves Good Touch at once
   (`Table.badTouched`).
-- **Rules out:** any play reading of the clue on the re-touched card.
+- **Rules out:** any play reading of the clue, and what earlier clues focused on the stopped card said
+  it was (their pending interpretations are ruled out on the Stop Clue's turn). This applies to
+  `fix-clue` too.
 - **Ranking:** as `fix-clue`, one point lower, since a clue that fills the card in is clearer. A clue the
   viewer would give that reads as a Stop Clue on a card that isn't trash violates `fix-clue-no-info`.
 - **Judgment calls:**
-  - For 1's, the stopped card follows the Fresh 1's Rule but not a Chop Focus from an earlier clue,
-    which reading a single clue can't see. The ranking uses the full play order.
+  - The fixed card leaves Good Touch as soon as the clue is read, so nothing narrows it back to a
+    good card. If every Fix Clue reading is later ruled out, it stays out of Good Touch.
   - Tempo Clues (level 6) aren't read, so at level 3 a clue that re-touches a card about to play is
     always a Stop Clue, as the site says for level 3 players.

@@ -23,7 +23,7 @@ import {
   type Sight,
 } from "./possibilities.ts";
 import { couldBe, identity, narrowed, type Note, sameSizes } from "./notes.ts";
-import { freshFirst, isOneClue, touchedByOne } from "./ones.ts";
+import { chopFoci, freshFirst, isOneClue, onesOrder, touchedByOne } from "./ones.ts";
 import { assert, fixpoint, seatsAfter, uniqBy } from "./util.ts";
 
 /** The table at one moment and what every player agreed each card could be by then. */
@@ -155,6 +155,15 @@ export interface Knowledge extends Table {
 const isFix = (reading: ClueReading) =>
   reading.interpretations.length > 0 &&
   reading.interpretations.every((interpretation) => interpretation.kind === "fix");
+
+/** `reading` with its pending play and save interpretations of `fixed` ruled out on `turn`. */
+function fixedBy(reading: PastReading, fixed: CardId, turn: number): PastReading {
+  if (reading.focus !== fixed || isFix(reading)) return reading;
+  const interpretations = reading.interpretations.map((interpretation) =>
+    interpretation.ruledOutOn === null ? { ...interpretation, ruledOutOn: turn } : interpretation,
+  );
+  return { ...reading, interpretations };
+}
 
 /** A reading's interpretations that have not been ruled out. */
 export const pending = (reading: ClueReading) =>
@@ -302,7 +311,9 @@ export function advance(view: PlayerView, knowledge: Knowledge, event: GameEvent
   let fixed: CardId[] = [];
   if (event.type === "clue") {
     const { seat: giver, target, clue, touched } = event;
-    const reading = readClue(view, table, { giver, target, clue, touched }, turn);
+    const reading = readClue(view, table, { giver, target, clue, touched }, turn, readings);
+    // A Fix Clue says the card was never what earlier clues focused on it said.
+    if (isFix(reading)) readings = readings.map((each) => fixedBy(each, reading.focus, turn));
     readings = [...readings, { ...reading, turn }];
     common = applyReading(view, table, reading, table.common);
     clued = applyReading(view, table, reading, knowledge.clued);
@@ -413,7 +424,8 @@ function startingNotes(view: PlayerView, moment: Moment): Note[] {
 }
 
 /**
- * Reads a clue on `table`, the moment before it is given on `turn`. Used both for clues in the log
+ * Reads a clue on `table`, the moment before it is given on `turn`, after the clues in `readings`.
+ * Used both for clues in the log
  * and to predict how a clue the viewer is considering would be read.
  *
  * The reading is common knowledge: it lists every interpretation the table can't rule out from
@@ -424,6 +436,7 @@ export function readClue(
   table: Table,
   given: GivenClue,
   turn: number,
+  readings: readonly PastReading[] = [],
 ): ClueReading {
   const uses = (convention: ConventionId) => applies(convention, table.level);
   const focus = clueFocus(view, table, given);
@@ -451,7 +464,7 @@ export function readClue(
     if (fix !== undefined) return { ...offConvention, ...fix, onChop: false };
   }
   if (uses("fix-clue-no-info")) {
-    const stop = stopReading(view, table, given, facts);
+    const stop = stopReading(view, table, given, facts, chopFoci(readings));
     if (stop !== undefined) return { ...offConvention, ...stop, onChop: false };
   }
   const read: ClueOnTable = {
@@ -535,23 +548,28 @@ function fixReading(
 }
 
 /**
- * A Fix Clue that gives no additional information, or Stop Clue (`fix-clue-no-info`): the clue touches
- * no new card and tells the table nothing new about the cards it touches, but re-touches a card its holder was about to play. It
- * must mean something, so that card is bad: the focus is read as each trash card its clues allow, and
- * it leaves Good Touch. It fixes only the card that would play first: the leftmost, or for 1's the
- * first in play order (`play-order-1s`). Undefined if the clue isn't one.
+ * A Fix Clue that gives no additional information, or Stop Clue (`fix-clue-no-info`): the clue
+ * touches no new card and tells the table nothing new about its holder's clued cards, but re-touches
+ * a card its holder was about to play. It must mean something, so that card is bad: the focus is read
+ * as each trash card its clues allow, and it leaves Good Touch. It fixes only the card that would
+ * play first: the leftmost, or for 1's the first in play order (`play-order-1s`). `chopFocused` are
+ * the earlier 1 clues' Chop Foci (`chopFoci`).
+ * Undefined if the clue isn't one.
  */
 function stopReading(
   view: PlayerView,
   table: Table,
   given: GivenClue,
   facts: TableFacts,
+  chopFocused: readonly CardId[],
 ): Pick<ClueReading, "focus" | "interpretations" | "conventions"> | undefined {
   const { moment, common } = table;
   if (given.touched.some((id) => !isClued(moment, id))) return undefined;
-  // Negative information on cards it doesn't touch doesn't count: only the touched cards matter.
-  const fits = (card: Card) => clueMatches(card, given.clue);
-  if (!given.touched.every((id) => common[id]!.every(fits))) return undefined;
+  // Negative information on unclued cards doesn't count: freshly drawn cards always get some.
+  const tellsNothing = (id: CardId) =>
+    !isClued(moment, id) ||
+    common[id]!.every((card) => clueMatches(card, given.clue) === given.touched.includes(id));
+  if (!moment.hands[given.target]!.every(tellsNothing)) return undefined;
   const aboutToPlay = given.touched.filter((id) => {
     const note = common[id]!;
     return (
@@ -561,7 +579,7 @@ function stopReading(
     );
   });
   const ordered = aboutToPlay.every((id) => touchedByOne(moment, id))
-    ? freshFirst(view.opening, given.target, aboutToPlay)
+    ? onesOrder(view.opening, chopFocused, given.target, aboutToPlay)
     : aboutToPlay;
   const stopped = ordered[0];
   if (stopped === undefined) return undefined;

@@ -44,3 +44,9 @@ export function onesOrder(
     ),
   ]);
 }
+
+/** The foci of `readings`' 1 clues that newly touched a chop: the cards Chop Focus plays first. */
+export const chopFoci = (
+  readings: readonly { readonly clue: Clue; readonly focus: CardId; readonly onChop: boolean }[],
+): CardId[] =>
+  readings.filter((reading) => reading.onChop && isOneClue(reading.clue)).map(({ focus }) => focus);

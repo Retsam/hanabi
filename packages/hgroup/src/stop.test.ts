@@ -90,4 +90,53 @@ describe("the Fix Clue that gives no additional information", () => {
     expect(knows(one, BOB, oldest)).toEqual(["r1"]);
     expect(ranked(one)[0]!.action).toEqual({ type: "play", cardId: other });
   });
+
+  it("overrides what an earlier clue focused on the card said", () => {
+    // Alice's 1 clue is focused on Bob's r1. Cathy then plays the other r1, so Bob's is bad, but he
+    // still thinks it's any other 1.
+    const game = deal({
+      hands: [
+        ["g4", "y4", "r1", "r4", "g2"],
+        ["g4", "y3", "r1", "b4", "p4"],
+        ["r1", "y3", "b5", "g3", "p3"],
+      ],
+    })
+      .clue(BOB, 1)
+      .discard(4)
+      .play(0)
+      .clue(BOB, 1);
+    const bobsOne = game.cardAt(3, BOB);
+    expect(lastReading(game, BOB).conventions).toEqual(["fix-clue-no-info"]);
+    expect(knows(game, BOB, bobsOne)).toEqual(["r1"]);
+  });
+
+  it("is not read when the re-touched card isn't about to play", () => {
+    // Red is up to 1, so Bob's red 3 can't play yet: re-cluing it is not a Stop Clue.
+    const game = deal({
+      hands: [
+        ["g4", "y4", "b4", "r4", "g2"],
+        ["g4", "y3", "r*3", "b4", "p4"],
+        ["r1", "y3", "b5", "g3", "p3"],
+      ],
+      stacks: { red: 1 },
+    }).clue(BOB, "red");
+    expect(lastReading(game, BOB).conventions).not.toContain("fix-clue-no-info");
+  });
+
+  it("is a violation to stop a card that is good", () => {
+    // Red is up to 1 and Bob's 1 is the y1: re-cluing it would tell him it's the bad r1.
+    const game = deal({
+      hands: [
+        ["g4", "y4", "b4", "r4", "g2"],
+        ["g4", "y3", "y1*", "b4", "p4"],
+        ["r3", "y3", "b5", "g3", "p3"],
+      ],
+      stacks: { red: 1 },
+    });
+    const stop = ranked(game).find(
+      ({ action }) => JSON.stringify(action) === JSON.stringify(oneToBob),
+    )!;
+    expect(stop.category).toBe("violates");
+    expect(stop.reasons[0]!.convention).toBe("fix-clue-no-info");
+  });
 });

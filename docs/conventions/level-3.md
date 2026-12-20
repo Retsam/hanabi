@@ -5,7 +5,7 @@ Specs for the level 3 conventions `@hanabi/hgroup` implements so far, by their i
 content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`play-order-1s`) and
 `packages/hgroup/src/fix.test.ts` (`fix-clue`, `fix-clue-multiple`, `misplay-cost`) and
 `packages/hgroup/src/stop.test.ts` (`fix-clue-no-info`) and `packages/hgroup/src/sarcastic.test.ts`
-(`sarcastic-discard`).
+(`sarcastic-discard`) and `packages/hgroup/src/lock.test.ts` (`information-lock`, `efficiency`).
 
 ## `play-order-1s`
 
@@ -125,3 +125,38 @@ content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`p
   - The discarder's private knowledge is checked without Good Touch against the clued cards they see
     (`privateKnowledge` with `goodTouchSeen` false). Otherwise that Good Touch would hide the duplicate
     from them.
+
+## `information-lock`
+
+- **Source:** [level 3](https://hanabi.github.io/level-3#information-lock-principle).
+- **Rule:** once a clue gives a card an identity, or a set of identities (a superposition), later clues
+  and actions can narrow it but never add to it. When a play clue isn't immediately playable, the cards
+  in between are locked in too. Only a direct conflict breaks the lock.
+- **How the engine has it:** no new code. Notes only ever narrow: common knowledge narrows as each event
+  is read, and private knowledge narrows that with what the viewer sees, so nothing adds an identity
+  back. In-between cards are locked by the clue's connections (prompts and finesses pin the cards they
+  need). A direct conflict, where what a note says contradicts a clue's touch, falls back to what the
+  clues allow (`applyReading`), and a strike resets the cards it concerns (`after-a-strike`).
+- **Tests:** the site's four examples (full identity, superposition, in-between cards, breaking the lock).
+- **Judgment call:** a wrong reading that a later event rules out is not a direct conflict, but it still
+  stops narrowing the card. Common knowledge is rebuilt from what the clues alone say (`Knowledge.clued`),
+  as level 2 already does, so a finesse that never came doesn't leave a locked note behind.
+
+## `efficiency`
+
+- **Source:** [level 3](https://hanabi.github.io/level-3#efficiency).
+- **Rule:** prefer clues that get more cards: a 2-for-1 beats a 1-for-1. Every touched card that will play
+  one day counts, even if it isn't playable yet.
+- **How the engine has it:** clue value already adds up every card a clue gets (see
+  [How moves are ranked](./level-1.md#how-moves-are-ranked) and `clueValue`), so a clue that gets more cards scores higher. Future
+  required efficiency (cards left to clue over clues left) isn't computed, so the AI doesn't yet switch
+  from 1-for-1 clues to discarding when efficiency gets tight.
+
+## `tempo`
+
+- **Source:** [level 3](https://hanabi.github.io/level-3#tempo).
+- **Rule:** balance Efficiency against how fast cards get played: tempo matters more near the end of the
+  game (pace, on hanab.live).
+- **How the engine has it:** not modelled beyond what ranking already does. Cards played sooner score
+  higher (a card known playable now is worth more than one that plays later), but nothing weighs pace.
+  Changing the ranking for Efficiency or Tempo is left for a follow-up measured with self-play.

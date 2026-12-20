@@ -37,6 +37,7 @@ import {
 } from "./knowledge.ts";
 import { clueMatches, cluePossibilities, sameCard, type Sight } from "./possibilities.ts";
 import { couldBe, identity, narrowed, type Note } from "./notes.ts";
+import { onesOrder, touchedByOne } from "./ones.ts";
 import { seatsAfter, uniqBy } from "./util.ts";
 
 /**
@@ -251,9 +252,35 @@ function judgePlay(judge: Judge, id: CardId): RankedMove {
       ),
     ]);
   }
+  const before = onesBefore(judge, id);
+  if (before > 0) {
+    return move(action, "permitted", 100 - before, [
+      reason(
+        "play-order-1s",
+        [id],
+        `The card is a playable 1, but clued 1's play in order: ${before} of your other 1's ${before === 1 ? "plays" : "play"} first.`,
+      ),
+    ]);
+  }
   return move(action, "permitted", 100, [
     reason("play-clue", [id], "The card is known to be playable."),
   ]);
+}
+
+/**
+ * How many of the viewer's other clued 1's known to be playable play before `id`
+ * (`play-order-1s`). 0 for a card no 1 clue touched.
+ */
+function onesBefore(judge: Judge, id: CardId): number {
+  const { knowledge, mine, view } = judge;
+  const { moment } = knowledge;
+  if (!judge.uses("play-order-1s") || !touchedByOne(moment, id)) return 0;
+  const playable = (each: CardId) =>
+    mine[each]!.length > 0 && mine[each]!.every((card) => isPlayable(moment, card));
+  const ones = moment.hands[view.seat]!.filter(
+    (each) => touchedByOne(moment, each) && playable(each),
+  );
+  return onesOrder(view.opening, knowledge.readings, view.seat, ones).indexOf(id);
 }
 
 /**

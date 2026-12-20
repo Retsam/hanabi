@@ -82,7 +82,7 @@ export interface Connection {
 
 /** One way a clue can be read: what its focus is, and what has to happen for it to be true. */
 export interface Interpretation {
-  readonly kind: "play" | "save";
+  readonly kind: "play" | "save" | "fix";
   /** What the focus card (`ClueReading.focus`) is under this interpretation. */
   readonly focusIdentity: Card;
   /** The cards that must play first, beyond the clued cards the table already knows. */
@@ -436,12 +436,17 @@ export function readClue(
   };
   if (!uses("clue-focus") || !uses("play-clue")) return offConvention;
 
+  const facts = tableFacts(view, table, { ...given, focus });
+  if (uses("fix-clue")) {
+    const fix = fixReading(view, table, given, facts);
+    if (fix !== undefined) return { ...offConvention, ...fix, onChop: false };
+  }
   const read: ClueOnTable = {
     view,
     table,
     given,
     focus,
-    facts: tableFacts(view, table, { ...given, focus }),
+    facts,
     candidates: table.common[focus]!.filter((card) => clueMatches(card, given.clue)),
     uses,
   };
@@ -471,6 +476,48 @@ function isStallingClue(view: PlayerView, table: Table, turn: number): boolean {
 }
 
 const isFinesse = (connection: Connection) => connection.kind === "finesse";
+
+/**
+ * A Fix Clue (`fix-clue`): the clue shows that a card it touches again, which the table thought
+ * would play one day, is trash. The fixed card becomes the focus, read as each trash card it could
+ * be, and is no longer held to Good Touch (`Interpretation.badTouch`). That is all the clue says
+ * (`fix-clue-multiple`): the other cards it touches only get Good Touch. Undefined if the clue
+ * fixes nothing. If several cards are fixed, the leftmost is the focus.
+ */
+function fixReading(
+  view: PlayerView,
+  table: Table,
+  given: GivenClue,
+  facts: TableFacts,
+): Pick<ClueReading, "focus" | "interpretations" | "conventions"> | undefined {
+  const { moment, common } = table;
+  const fits = (card: Card) => clueMatches(card, given.clue);
+  const fixed = given.touched.flatMap((id) => {
+    if (!isClued(moment, id) || table.badTouched.includes(id)) return [];
+    const before = common[id]!;
+    // If what the table thought contradicts the clue, the clue says what the card is.
+    const after = before.some(fits)
+      ? before.filter(fits)
+      : cluePossibilities(view.config, moment.clues[id]!).filter(fits);
+    const trash = (card: Card) => facts.isTrash(card, id);
+    if (after.length === 0 || before.every(trash) || !after.every(trash)) return [];
+    return [{ id, after }];
+  });
+  const [first] = fixed;
+  if (first === undefined) return undefined;
+  const othersTouched = given.touched.some((id) => !isClued(moment, id));
+  const conventions: ConventionId[] = othersTouched
+    ? ["fix-clue", "fix-clue-multiple"]
+    : ["fix-clue"];
+  return {
+    focus: first.id,
+    interpretations: first.after.map((card) => ({
+      ...readAs("fix", card, conventions),
+      badTouch: [first.id],
+    })),
+    conventions,
+  };
+}
 
 /** Every way a clue could be read on `read`'s table, saves first. */
 function interpretationsOf(read: ClueOnTable, onChop: boolean): Interpretation[] {
@@ -1018,6 +1065,12 @@ function narrow(
   for (const reading of readings) {
     const live = pending(reading);
     if (live.length === 0) continue;
+    // A card every reading says is trash falls back to its clues: Good Touch said it would play.
+    for (const id of live[0]!.badTouch ?? []) {
+      if (badTouched.includes(id) || !live.every((each) => each.badTouch?.includes(id))) continue;
+      badTouched.push(id);
+      common[id] = cluePossibilities(view.config, table.moment.clues[id]!);
+    }
     narrowNote(
       common,
       reading.focus,
@@ -1025,11 +1078,6 @@ function narrow(
     );
     for (const [id, cards] of pinned(table, live, () => true)) narrowNote(common, id, cards);
     finessed.push(...finessedBy(table, live));
-    for (const id of live[0]!.badTouch ?? []) {
-      if (badTouched.includes(id) || !live.every((each) => each.badTouch?.includes(id))) continue;
-      badTouched.push(id);
-      common[id] = cluePossibilities(view.config, table.moment.clues[id]!);
-    }
   }
   return { common, finessed, badTouched };
 }
@@ -1167,8 +1215,9 @@ export function privateKnowledge(view: Sight, knowledge: Knowledge): Note[] {
   });
 
   // If the table misread a clue, what the viewer sees can rule out every card the table allows.
-  // Such a card falls back to what the rules allow.
-  const rules = possibilities(view);
+  // Such a card falls back to what the rules allow. The clues are the table's, which may include
+  // one the viewer is only considering.
+  const rules = possibilities(view, (id) => cluePossibilities(view.config, moment.clues[id]!));
   const fallBack = (notes: Note[]) =>
     notes.map((note, id) => (note.length > 0 ? note : rules[id]!));
   // A tentative card the viewer sees was trash, though Good Touch said otherwise.

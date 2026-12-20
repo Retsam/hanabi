@@ -2,7 +2,8 @@
 
 Specs for the level 3 conventions `@hanabi/hgroup` implements so far, by their ids in
 [H-GROUP-LEVELS.md](../H-GROUP-LEVELS.md), in the same shape as [level-1.md](./level-1.md). The site's
-content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`play-order-1s`).
+content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`play-order-1s`) and
+`packages/hgroup/src/fix.test.ts` (`fix-clue`, `fix-clue-multiple`, `misplay-cost`).
 
 ## `play-order-1s`
 
@@ -29,3 +30,44 @@ content is CC BY-SA 4.0. The tests are in `packages/hgroup/src/ones.test.ts` (`p
     site doesn't cover this.
   - A prompt that connects through clued 1's still takes the leftmost one, as at level 1. The site
     doesn't say whether play order applies to prompts.
+
+## `fix-clue`
+
+- **Source:** [level 3](https://hanabi.github.io/level-3#the-fix-clue).
+- **Preconditions:** the clue touches a card that was already clued, and the table thought it might
+  still play (some identity it could be isn't trash). Once the clue's touch is applied, every identity
+  left for that card is trash: unplayable, or a copy of another card the table has identified. If
+  what the table thought contradicts the clue, the card's clues decide what it can be.
+- **Interpretation:** the clue is a Fix Clue. Its focus is the fixed card, which is read as one of those
+  trash identities, and it is no longer held to Good Touch (it is in `Table.badTouched`). The holder
+  discards it as known trash.
+- **Rules out:** every play and save reading of the clue. A clue can't be a Play Clue and a Fix Clue at
+  once.
+- **Ranking:** a fix of a card its holder thinks is playable is mandated (see `misplay-cost`), scoring 40.
+  A fix of a card they would only play later is permitted, scoring 20. Each other card it newly
+  touches adds 10, or takes away 10 if it is trash, and spending the last clue token costs 5 as for
+  any clue. A fix the holder already knows about (they know the card is trash) violates
+  `minimum-clue-value`. A fix the holder couldn't recognize violates `fix-clue`.
+- **Judgment calls:**
+  - If a clue fixes several cards, the leftmost one is the focus. The others are still filled in by the
+    clue's touch.
+  - Urgent saves are mandated with higher scores, so a save still comes before a fix (Save Principle).
+  - "As soon as possible" is read as "permitted as soon as the viewer sees it", and mandated only
+    when the misplay is about to happen.
+
+## `fix-clue-multiple`
+
+- **Source:** [level 3](https://hanabi.github.io/level-3#the-fix-clue-that-touches-multiple-cards).
+- **Interpretation:** a Fix Clue that also touches new cards says nothing about them beyond Good Touch.
+  They aren't promised playable, so in the site's example Bob's newly touched blue card is any blue
+  card except the b1.
+- **Rules out:** a play clue on the new card, even though a new card would normally be the focus.
+- **Reading:** the reading lists `fix-clue-multiple` beside `fix-clue` when the clue touched new cards.
+
+## `misplay-cost`
+
+- **Source:** [level 3](https://hanabi.github.io/level-3#misplay-cost-principle).
+- **Rule:** spending one clue to stop one misplay is worth it. Spending two usually isn't, unless the
+  strike would lose the game.
+- **Ranking:** a single Fix Clue on a card its holder thinks is playable is mandated. Nothing plans
+  two-clue fixes, so the second half of the principle needs no code yet.

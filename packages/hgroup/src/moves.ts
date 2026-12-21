@@ -668,15 +668,15 @@ function describeClue(
  */
 function pendingPlays(judge: Judge): Card[] {
   const { knowledge, seen } = judge;
+  const plays = (interpretation: Interpretation) =>
+    interpretation.connections
+      .map(({ card }) => card)
+      .filter((card) => !hasPlayed(knowledge.moment, card));
   return knowledge.readings.flatMap((reading) => {
     const focusCard = seen(reading.focus);
     const fits = pending(reading).filter(
       (interpretation) => focusCard === null || sameCard(interpretation.focusIdentity, focusCard),
     );
-    const plays = (interpretation: Interpretation) =>
-      interpretation.connections
-        .map(({ card }) => card)
-        .filter((card) => !hasPlayed(knowledge.moment, card));
     const [first, ...rest] = fits;
     if (first === undefined) return [];
     return plays(first).filter((card) =>
